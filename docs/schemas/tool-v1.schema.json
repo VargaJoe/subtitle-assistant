@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:subtitle-assistant:tool:v1",
-  "title": "Subtitle Assistant API 1.1 / storage schema 2 contracts",
-  "description": "Implemented model-free M2 CLI and loopback HTTP contracts. The root validates response envelopes; use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
+  "title": "Subtitle Assistant API 1.2 / storage schema 3 contracts",
+  "description": "Implemented model-free M3 and M7b CLI and loopback HTTP contracts. The root validates response envelopes; use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
   "oneOf": [
     {
       "$ref": "#/$defs/Success"
@@ -240,7 +240,7 @@
           "const": true
         },
         "api_version": {
-          "const": "1.1"
+          "const": "1.2"
         },
         "request_id": {
           "anyOf": [
@@ -279,7 +279,7 @@
           "const": false
         },
         "api_version": {
-          "const": "1.1"
+          "const": "1.2"
         },
         "request_id": {
           "anyOf": [
@@ -329,6 +329,15 @@
             0,
             1
           ]
+        },
+        "source_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "timing_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "context_revision": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "additionalProperties": false
@@ -389,6 +398,25 @@
               "type": "null"
             }
           ]
+        },
+        "required_version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "original_start_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "original_end_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "stale_reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "context",
+              "source",
+              "timing"
+            ]
+          }
         }
       },
       "additionalProperties": false,
@@ -480,6 +508,15 @@
             1,
             null
           ]
+        },
+        "required_version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "original_start_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "original_end_ms": {
+          "$ref": "#/$defs/Milliseconds"
         }
       },
       "additionalProperties": false,
@@ -672,12 +709,15 @@
       "required": [],
       "properties": {
         "expected_version": {
-          "const": 1,
+          "enum": [
+            1,
+            2
+          ],
           "default": 1
         }
       },
       "additionalProperties": false,
-      "description": "Explicit schema-1 to schema-2 migration creates a verified local backup. This operation has no request UUID receipt; repeat on an already-current workspace reports migrated=false."
+      "description": "Explicit migration from schema 1 or 2 to schema 3 with a verified exclusive backup. Check doctor before and after."
     },
     "BatchPrepareArguments": {
       "type": "object",
@@ -715,6 +755,15 @@
         },
         "actor": {
           "$ref": "#/$defs/Actor"
+        },
+        "entry_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryId"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "Request comparison proposals for complete units including these cues, without replacing current text."
         }
       },
       "additionalProperties": false,
@@ -814,7 +863,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "Nested units -> timed entries. Return every unit and every writable entry exactly once. Context/protected entries cannot be submitted. Source/context/revision equality, uniqueness and exact set membership are checked transactionally."
+      "description": "Return each writable cue once. Protected targets are read-only. In proposal mode, writable slots refer exclusively to suggestions."
     },
     "EntryChanges": {
       "type": "object",
@@ -1143,6 +1192,15 @@
           "items": {
             "$ref": "#/$defs/PublicEntry"
           }
+        },
+        "context_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          }
         }
       },
       "additionalProperties": false
@@ -1206,6 +1264,31 @@
         "source_chars": {
           "type": "integer",
           "minimum": 0
+        },
+        "mode": {
+          "enum": [
+            "translation",
+            "proposal"
+          ]
+        },
+        "context": {
+          "type": "object",
+          "required": [
+            "version",
+            "records"
+          ],
+          "properties": {
+            "version": {
+              "$ref": "#/$defs/Revision"
+            },
+            "records": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/StoredContextRecord"
+              }
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -1269,24 +1352,63 @@
         "review_notes": {
           "type": "array",
           "items": {
-            "type": "object",
-            "required": [
-              "code",
-              "entry_id"
-            ],
-            "properties": {
-              "code": {
-                "const": "partial_formatting_review"
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "code",
+                  "entry_id"
+                ],
+                "properties": {
+                  "code": {
+                    "const": "partial_formatting_review"
+                  },
+                  "entry_id": {
+                    "$ref": "#/$defs/EntryId"
+                  }
+                },
+                "additionalProperties": false
               },
-              "entry_id": {
-                "$ref": "#/$defs/EntryId"
+              {
+                "type": "object",
+                "required": [
+                  "code",
+                  "unit_id",
+                  "record_id"
+                ],
+                "properties": {
+                  "code": {
+                    "const": "glossary_review"
+                  },
+                  "unit_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S"
+                  },
+                  "record_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S"
+                  }
+                },
+                "additionalProperties": false
               }
-            },
-            "additionalProperties": false
+            ]
           }
         },
         "replayed": {
           "type": "boolean"
+        },
+        "proposal_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          }
         }
       },
       "additionalProperties": false
@@ -1420,7 +1542,12 @@
         "project.status",
         "project.validate",
         "request.receipt",
-        "workspace.migrate"
+        "workspace.migrate",
+        "context.get",
+        "context.history",
+        "context.analyze",
+        "context.edit",
+        "proposal.decide"
       ]
     },
     "OperationRequest": {
@@ -1761,6 +1888,86 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "context.get"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProjectArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "context.history"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProjectPageArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "context.analyze"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ContextAnalyzeArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "context.edit"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ContextEditArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proposal.decide"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProposalDecideArguments"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -1777,10 +1984,10 @@
       ],
       "properties": {
         "api_version": {
-          "const": "1.1"
+          "const": "1.2"
         },
         "schema_version": {
-          "const": 2
+          "const": 3
         },
         "workspace": {
           "type": "string"
@@ -1829,6 +2036,12 @@
             },
             "gui": {
               "const": true
+            },
+            "story_context": {
+              "const": true
+            },
+            "proposals": {
+              "const": true
             }
           },
           "additionalProperties": false
@@ -1848,7 +2061,7 @@
           "const": "subtitle-assistant"
         },
         "api_version": {
-          "const": "1.1"
+          "const": "1.2"
         },
         "instance_id": {
           "type": "string",
@@ -1916,6 +2129,334 @@
         }
       ],
       "description": "Omission/null generates a UUID. Durable clients should save an explicit UUID and the exact request before a mutation, then query request.receipt after an uncertain outcome."
+    },
+    "ContextRecord": {
+      "$ref": "#/$defs/ContextFields",
+      "unevaluatedProperties": false
+    },
+    "StoredContextRecord": {
+      "$ref": "#/$defs/ContextFields",
+      "required": [
+        "id",
+        "version",
+        "actor"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "inherited_from": {
+          "type": "object"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "ContextEditArguments": {
+      "type": "object",
+      "required": [
+        "project_id",
+        "expected_project_revision"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "expected_project_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "record": {
+          "$ref": "#/$defs/ContextRecord"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ContextRecord"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "delete_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "inherit_from": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "record"
+          ]
+        },
+        {
+          "required": [
+            "records"
+          ]
+        },
+        {
+          "required": [
+            "delete_id"
+          ]
+        },
+        {
+          "required": [
+            "inherit_from"
+          ]
+        }
+      ]
+    },
+    "ProposalDecideArguments": {
+      "type": "object",
+      "required": [
+        "project_id",
+        "expected_project_revision",
+        "proposal_id",
+        "decision"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "expected_project_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "proposal_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "decision": {
+          "enum": [
+            "accept",
+            "reject"
+          ]
+        },
+        "confirm_protected": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ContextAnalyzeArguments": {
+      "type": "object",
+      "required": [
+        "project_id"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 50
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f0-9]{24}\\.[1-9][0-9]*$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ContextFields": {
+      "type": "object",
+      "required": [
+        "kind",
+        "scope",
+        "key",
+        "value",
+        "origin",
+        "source"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "enum": [
+            "name",
+            "nickname",
+            "term",
+            "identity",
+            "story",
+            "genre",
+            "tone",
+            "character",
+            "relationship",
+            "address",
+            "scene",
+            "speaker",
+            "question"
+          ]
+        },
+        "scope": {
+          "enum": [
+            "series",
+            "film",
+            "episode",
+            "scene"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        },
+        "origin": {
+          "enum": [
+            "metadata",
+            "observation",
+            "inference",
+            "human"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "\\S"
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "forms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "speaker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "addressee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "evidence_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryId"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "scope": {
+                "const": "scene"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "start",
+              "end"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "start"
+                  ]
+                },
+                {
+                  "required": [
+                    "end"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "scene"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "scope": {
+                "const": "scene"
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

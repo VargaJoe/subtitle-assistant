@@ -148,7 +148,7 @@ Joe kérheti a munka szüneteltetését vagy visszavonhatja a további beküldé
 
 ## 5. Tervezett agentes szerződés
 
-Az alábbi táblázat a teljes tervezett művelettér és eredeti REST-javaslat. **M2 az összes implementált domainművelethez közös `POST /api/v1/operations` végpontot használ**, `operation` és `arguments` mezőkkel; a táblázat erőforrásonkénti REST-útvonalai nem futtatható végpontok. A tényleges CLI/HTTP alakok az [agentes munkafolyamatban](agent-tool-workflow.md), a [JSON-sémában](schemas/tool-v1.schema.json) és az [OpenAPI-ban](schemas/tool-v1.openapi.json) szerepelnek. Kontextus/provider/GUI funkciók a későbbi mérföldkövekhez tartoznak.
+Az alábbi táblázat a teljes tervezett művelettér és eredeti REST-javaslat. **Az eszköz az összes implementált domainművelethez közös `POST /api/v1/operations` végpontot használ**, `operation` és `arguments` mezőkkel; a táblázat erőforrásonkénti REST-útvonalai nem futtatható végpontok. A tényleges CLI/HTTP alakok az [agentes munkafolyamatban](agent-tool-workflow.md), a [JSON-sémában](schemas/tool-v1.schema.json) és az [OpenAPI-ban](schemas/tool-v1.openapi.json) szerepelnek. A szolgáltatói integráció későbbi mérföldkő.
 
 ### 5.1. Művelettérkép
 
@@ -162,7 +162,7 @@ Az alábbi táblázat a teljes tervezett művelettér és eredeti REST-javaslat.
 | Kézi szöveg-/időzítésjavítás | `entry edit --request ... --json` | `POST /api/v1/projects/{id}/entry-changes` |
 | Előzmény és visszaállítás | `entry history`, `entry restore --request ... --json` | `GET /api/v1/entries/{id}/history`, `POST /api/v1/entries/{id}/restore` |
 | Kontextus lekérése | `context get --project ... --json` | `GET /api/v1/projects/{id}/context` |
-| Kontextus módosítása | `context apply --request ... --json` | `POST /api/v1/projects/{id}/context/changes` |
+| Kontextus módosítása | `context edit --request ... --json` | `POST /api/v1/projects/{id}/context/changes` |
 | Csomag előkészítése | `batch prepare --request ... --json` | `POST /api/v1/projects/{id}/batches` |
 | Fordítás beküldése | `batch submit --request ... --json` | `POST /api/v1/batches/{id}/translations` |
 | Ellenőrzés | `project validate --project ... --json` | `POST /api/v1/projects/{id}/validations` |
@@ -326,16 +326,18 @@ Felfedezhetőségi próba: egy ténylegesen friss, a projekt natív indítóutas
 
 ### M3 — kontextusos fordítás és sorozatkonzisztencia
 
+2026-12-12. Az M3 és M7b közös helyi megvalósítása elkészült. A [mérési jegyzőkönyv](m3-m7b-pilot.md) külön kezeli a technikai bizonyítékot, az olvasói döntést és a még hiányzó videós ellenőrzést.
+
 Feladatok:
 
-- [ ] Megvalósítani a javítható film-/epizódazonosítást és a forrásjelölt metaadatok importját; kezdetben kézi és agent által adott adat is elég.
-- [ ] Bevezetni a sorozat/film/epizód/jelenet kontextust, a glosszáriumot és az állítások eredetét/érvényességét.
-- [ ] A helykitöltő kontextusparser helyett sémaellenőrzött eredményeket tárolni; a teljes epizód szakaszos elemzését támogatni.
-- [ ] Jelenethatárokra javaslatot adni időrés, szöveg és téma alapján; a szegmentálás javítható maradjon, és ne változtassa meg az SRT-időzítést.
-- [ ] Fordítócsomagba a releváns kontextust és előzmény/folytatás szöveget beemelni, kötött névhasználattal.
-- [ ] Félmondatok és kétbeszélős váltások szemantikai csoportosítását és időzített visszaillesztését a valódi pilotban ellenőrizni; ne csak a darabszámot és karakterarányt vizsgálni.
-- [ ] A megszólítási bizonytalanságot és a karakterkapcsolat változását jelenetszinten kezelni; engedni az ismeretlen beszélőt/címzettet.
-- [ ] Ugyanazon kijelölt jeleneteket kontextus nélkül és kontextussal összevetni; eltérő eredményeknél konkrét indoklás és hibajegyzék készüljön.
+- [x] Megvalósítani a javítható film-/epizódazonosítást és a forrásjelölt metaadatok importját; kezdetben kézi és agent által adott adat is elég.
+- [x] Bevezetni a sorozat/film/epizód/jelenet kontextust, a glosszáriumot és az állítások eredetét/érvényességét.
+- [x] A helykitöltő kontextusparser helyett sémaellenőrzött eredményeket tárolni; a teljes epizód szakaszos elemzését támogatni.
+- [x] Jelenethatárokra javaslatot adni időrés, szöveg és téma alapján; a szegmentálás javítható maradjon, és ne változtassa meg az SRT-időzítést.
+- [x] Fordítócsomagba a releváns kontextust és előzmény/folytatás szöveget beemelni, kötött névhasználattal.
+- [x] Félmondatok és kétbeszélős váltások szemantikai csoportosítását és időzített visszaillesztését a valódi pilotban ellenőrizni; ne csak a darabszámot és karakterarányt vizsgálni.
+- [x] A megszólítási bizonytalanságot és a karakterkapcsolat változását jelenetszinten kezelni; engedni az ismeretlen beszélőt/címzettet.
+- [x] Ugyanazon kijelölt jeleneteket kontextus nélkül és kontextussal összevetni; eltérő eredményeknél konkrét indoklás és hibajegyzék készüljön.
 
 Kilépési feltétel: a kijelölt név-/terminológia-/megszólítási esetek következetesen kezelhetők; a fordítás igazolhatóan az eltárolt kontextusverziót használja. Egy második epizód/részlet örökli a közös glosszáriumot, de külön jelenetviszonyt tarthat. Nem jelennek meg bizonyíték nélküli, biztosnak jelölt karakterazonosítások. A nyelvi előnyöket Cody értékeli és Joe-nak bemutatja; Joe olvasói elfogadása külön marad.
 
@@ -404,25 +406,29 @@ M7 előrehozott, P0 mérföldkő. Az első lépcső M2 után, a második M3 utá
 
 #### M7a — fordításkövetés, kézi szerkesztés és agentfelügyelet
 
-- [ ] Egy indító: felület megnyitása, meglévő munkatér visszanyitása és érthető szolgáltatásdiagnosztika; kézi szerver-/portkezelés nélkül.
-- [ ] Projektlista és import; egymás melletti, bejegyzésazonosítóval összerendelt forrásnyelvi és célnyelvi oszlop, szinkron kijelöléssel és időbélyegekkel.
-- [ ] Célszöveg és forrásszöveg kézi javítása, időzítés kezdő/végpontjának szerkesztése, mentési állapot, előzmény és visszaállítás. Az eredeti importált fájl megmarad.
-- [ ] Javított forrás-SRT és célnyelvi SRT külön exportja az aktuális időzítéssel. Befejezetlen/ellenőrizendő célokból megerősített munkaváltozat is letölthető, jelölt cue-kkal és ellenőrzési listával; az átnézés nem a mentés feltétele (Joe pontosítása, 2026-11-18).
-- [ ] A kézi javítások védelme és az aktív csomaghoz tartozó konfliktusok kezelése; a teljes projekt szerkesztésének tiltása helyett az érintett bejegyzések állapota látszódjon.
-- [ ] Agent neve/címkéje, dolgozik/vár/szünetet kértek/szünetel/hibás/kész állapot, aktuális csomag vagy részlet, elkészült mennyiség és utolsó visszajelzés ideje.
-- [ ] Elavult aktivitás jelzése; szünetkérés, folytatás és további beküldés leállítása a külső agent együttműködő vezérlésével.
-- [ ] Inkrementális frissítés: az agent új eredményei jelenjenek meg anélkül, hogy elveszne Joe éppen szerkesztett sora, kijelölése vagy mentetlen módosítása.
+Joe 2026-12-12-én a fő kézi próbát visszaigazolta. A cél-, forrás- és időjavítás, a kézi védelem, az elavult csomag, a szünet és folytatás, az F5, a DRAFT és az elavult életjel működött. Az akkori próba nem tartalmazott teljes szerver-újraindítást vagy videós ellenőrzést.
+
+- [x] Egy indító: felület megnyitása, meglévő munkatér visszanyitása és érthető szolgáltatásdiagnosztika; kézi szerver-/portkezelés nélkül.
+- [x] Projektlista és import; egymás melletti, bejegyzésazonosítóval összerendelt forrásnyelvi és célnyelvi oszlop, szinkron kijelöléssel és időbélyegekkel.
+- [x] Célszöveg és forrásszöveg kézi javítása, időzítés kezdő/végpontjának szerkesztése, mentési állapot, előzmény és visszaállítás. Az eredeti importált fájl megmarad.
+- [x] Javított forrás-SRT és célnyelvi SRT külön exportja az aktuális időzítéssel. Befejezetlen/ellenőrizendő célokból megerősített munkaváltozat is letölthető, jelölt cue-kkal és ellenőrzési listával; az átnézés nem a mentés feltétele (Joe pontosítása, 2026-11-18).
+- [x] A kézi javítások védelme és az aktív csomaghoz tartozó konfliktusok kezelése; a teljes projekt szerkesztésének tiltása helyett az érintett bejegyzések állapota látszódjon.
+- [x] Agent neve/címkéje, dolgozik/vár/szünetet kértek/szünetel/hibás/kész állapot, aktuális csomag vagy részlet, elkészült mennyiség és utolsó visszajelzés ideje.
+- [x] Elavult aktivitás jelzése; szünetkérés, folytatás és további beküldés leállítása a külső agent együttműködő vezérlésével.
+- [x] Inkrementális frissítés: az agent új eredményei jelenjenek meg anélkül, hogy elveszne Joe éppen szerkesztett sora, kijelölése vagy mentetlen módosítása.
 - [ ] Opcionális helyi médiaelőnézet a feliratsorhoz ugrással és rövid részlet visszajátszásával, ha a média rendelkezésre áll. Az időzítés szerkesztése média nélkül is működjön. A kiválasztott lejátszó tényleges formátumtámogatását a pilotban ellenőrizni kell.
-- [ ] Billentyűzetes kezelés, jól olvasható felület, szöveges állapotok, színfüggetlen hibajelzés.
+- [x] Billentyűzetes kezelés, jól olvasható felület, szöveges állapotok, színfüggetlen hibajelzés.
 
 M7a kilépési feltétele: Joe élő agentes munka közben látja a forrást és a fordítást, módosít egy célsort, egy forrássort és egy időzítést; az agent későbbi beküldése nem törli a kézi javítást. A javított forrás/időzítés régi csomagja ütközést vagy újrafeldolgozási jelzést kap. Az új időzítés bekerül az exportba, az eredeti import változatlan. Leálló agentnél a felület jelzi az elavult állapotot, szünetkérésnél a tényleges visszaigazolást. Nincs OAuth-követelmény.
 
 #### M7b — kontextusos felülvizsgálat a teljesepizód-pilot előtt
 
-- [ ] Film-/epizódazonosítás, névhasználat, glosszárium és karakterviszony javítása, a releváns jelenet megnyitása.
-- [ ] Az érintett korábbi fordítások és a régi forrás-/kontextusverzióból készült eredmények látható jelzése.
-- [ ] Problémalista, kézi javítás és agentnek visszaadott célzott javítási feladat; a változtatási javaslat összevetése az aktuális szöveggel.
-- [ ] A későbbi STT import ugyanebbe a forrásoldali szerkesztőbe kapcsolódjon; az ASR-eredmény hibajelzése megkülönböztethető legyen a fordítás hibájától.
+Az első három fejlesztési pont technikailag ellenőrzött. Joe személyes M7b használati elfogadása még nyitott. Az STT bekötése az M9 része.
+
+- [x] Film-/epizódazonosítás, névhasználat, glosszárium és karakterviszony javítása, a releváns jelenet megnyitása.
+- [x] Az érintett korábbi fordítások és a régi forrás-/kontextusverzióból készült eredmények látható jelzése.
+- [x] Problémalista, kézi javítás és agentnek visszaadott célzott javítási feladat; a változtatási javaslat összevetése az aktuális szöveggel.
+- [ ] A későbbi STT import ugyanebbe a forrásoldali szerkesztőbe kapcsolódjon; az ASR-eredmény hibajelzése megkülönböztethető legyen a fordítás hibájától. Az M9-ben ellenőrizendő.
 
 M7b kilépési feltétele: Joe egy kontextus- vagy névhasználati döntést javít, látja az érintett sorokat, majd célzott újrafeldolgozás után összeveti az eredményt. Cody API-ból mentett munkája látszik a GUI-ban, a GUI-javítás visszaolvasható az agentnek. A GUI bezárása nem törli a projektet; újranyitva folytatható. Cody technikai UI-ellenőrzése és Joe használati elfogadása külön legyen rögzítve. A későbbi OAuth- és STT-bővítések nem feltételei M7 lezárásának.
 

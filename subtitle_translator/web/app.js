@@ -8,6 +8,7 @@ const app = {config:null, projectId:null, project:null, revision:null, entries:[
   rows:new Map(), drafts:new Map(), selectedId:null, job:null, batch:null, projects:[],
   connected:false, busy:false, busyKind:null, pending:null, targetValidation:null,
   exportConfirmation:null, draftExports:new Map(),
+  context:null, contextPanel:null, contextEdit:null, affected:new Set(), impactLabel:"",
   refreshing:false, refreshAgain:false, stopped:false};
 const stateLabels = {pending:"Várakozik",running:"Dolgozik",pause_requested:"Szünet kérve",
   paused:"Szünetel",cancelled:"Beküldés leállítva",failed:"Hiba",completed:"Befejezte a munkát"};
@@ -34,6 +35,11 @@ const errorMessages = {
   file_too_large:"A felirat túl nagy ehhez a megnyitási módhoz.",
   request_too_large:"A felirat túl nagy ehhez a megnyitási módhoz.",
   job_not_running:"A munka szünetel vagy leállt. A folytatást külön kell kérni.",
+  invalid_context:"Ellenőrizd a kontextus típusát, forrását és hatókörét. A jelenetek nem fedhetik egymást és a határuk nem vághat ketté fordítási egységet.",
+  selection_too_large:"A teljes egységek együtt több mint 50 000 karaktert tartalmaznak. Szűkítsd a kijelölést egy jelenetre vagy néhány sorra.",
+  proposal_stale:"A javaslat alapja közben megváltozott. Ellenőrizd az aktuális szöveget.",
+  proposal_not_found:"A javaslat már nem elérhető. Frissítsd a javaslatok listáját.",
+  batch_already_prepared:"Már van függő fordítási csomag. Előbb zárd le a jelenlegi feladatot.",
   invalid_ticket:"A megnyitási hivatkozás lejárt vagy már felhasználták. Használd újra a helyi indítót.",
   source_integrity_error:"Az archivált eredeti sértetlensége nem igazolható. Az export leállt.",
   project_integrity_error:"A projekt exportellenőrzése hibát talált. A mentett adatokat nem írtuk felül."
@@ -112,7 +118,7 @@ function setBusy(value, kind=null) {
   app.busy=value; app.busyKind=kind; document.body.classList.toggle("busy",value);
   renderEditor(); renderJob();
   for (const id of ["import-submit","export-source","export-target","pending-receipt","pending-retry","stop-server"]) $(id).disabled=value || (Boolean(app.pending) && !id.startsWith("pending-"));
-  renderReadiness();
+  renderReadiness(); updateContextControls();
 }
 
 async function mutation(kind, path, operationName, arguments_, meta={}) {
@@ -145,7 +151,7 @@ async function sendPending() {
 
 async function checkReceipt() {
   const pending=app.pending; if (!pending || app.busy) return;
-  setBusy(true);
+  setBusy(true,pending.kind);
   try {
     const receipt=await operation("request.receipt",{request_id:pending.args.request_id});
     if (receipt.state !== "completed") { notify("A mentés még folyamatban van. Szükség esetén ugyanazt a kérést küldd újra.","warning"); return; }
@@ -188,10 +194,23 @@ async function applyMutation(pending, data) {
       notify("A DRAFT munkaváltozat letöltése elindult. Az ellenőrzési lista külön is letölthető a projekt állapotánál.","warning");
     } else notify("Az SRT elkészült, a letöltés elindult. A munkatér exports mappájában is megmarad.");
   } else {
+    if (pending.args.project_id !== app.projectId) {
+      notify("A másik projektben a művelet sikeresen befejeződött.");
+      await loadProjects(); return;
+    }
     if (["save","restore"].includes(pending.kind)) {
       app.drafts.delete(pending.meta.entry_id);
       if (pending.kind === "restore") $("history-dialog").close();
       notify(pending.kind === "save" ? "A javítás mentve. Az eredeti felirat változatlan." : "A korábbi változat visszaállítva, új előzményként mentve.");
+    } else if (pending.kind === "context") {
+      closeContextEdit();
+      notify(`Kontextus mentve · ${data.affected.length} érintett bejegyzés.`);
+      showImpact(data.affected);
+    } else if (pending.kind === "prepare") {
+      notify("A célzott csomag elkészült. A fordításhoz add át az azonosítót a külső agentnek.");
+      openPanel("proposals");
+    } else if (pending.kind === "decide") {
+      notify(pending.args.decision === "accept" ? "A javaslat mentve. A védett sorok védelme megmaradt." : "A javaslatot elutasítottad. A fordítás változatlan.");
     } else notify({pause:"A szünetkérés elküldve. Várjuk az agent visszajelzését.",resume:"A munka folytatható.",cancel:"A folyamatban lévő csomag visszavonva. További eredménye nem írható be."}[pending.meta.action] || "A művelet mentve.");
     await refreshProject(true); await loadProjects();
   }
@@ -215,6 +234,14 @@ async function loadProjects() {
 
 async function selectProject(projectId) {
   if (app.projectId === projectId && app.entries.length) return;
+  if (app.contextEdit || (app.projectId && (app.pending || app.busy && app.busyKind !== "import"))) {
+    notify("Projektváltás előtt fejezd be a kontextus szerkesztését vagy a folyamatban lévő mentést.","warning");
+    return;
+  }
+  app.context=null; app.contextPanel=null; app.affected.clear(); app.impactLabel="";
+  $("context").hidden=true; $("context-list").replaceChildren(); $("impact-bar").hidden=true;
+  $("search").value=""; $("filter").value="all"; $("context-filter").value=""; $("selection-tools").hidden=true;
+  $("global-message").hidden=true;
   app.projectId=projectId; app.project=null; app.revision=null; app.entries=[]; app.byId.clear(); app.rows.clear(); app.selectedId=null; app.job=null; app.batch=null; app.targetValidation=null;
   $("cue-list").replaceChildren(); $("editor").hidden=true;
   $("welcome").hidden=true; $("project-content").hidden=false; $("project-title").textContent="Projekt betöltése…";
@@ -250,9 +277,19 @@ async function refreshProject(force=false) {
   try {
     const [status,job]=await Promise.all([operation("project.status",{project_id:projectId}), operation("job.status",{project_id:projectId})]);
     if (app.projectId !== projectId) return;
+    const changedJob=app.job?.batch_id !== job.batch_id || app.job?.state !== job.state;
     app.project=status.project; app.job=job;
     if (force || app.revision !== status.project.revision) {
-      const page=await readEntries(projectId); if (app.projectId !== projectId) return;
+      const [page,context]=await Promise.all([readEntries(projectId),operation("context.get",{project_id:projectId})]);
+      if (app.projectId !== projectId || page.revision !== context.revision) return;
+      if (app.context && !app.pending && !app.busy && !job.batch_id &&
+          context.proposals.some(p=>p.state === "pending" && !app.context.proposals.some(old=>old.proposal_id === p.proposal_id))) {
+        notify("Új fordítási javaslat érkezett. A Javaslatok lapon összevetheted a mentett szöveggel.");
+      }
+      if (!app.context || app.context.context_revision !== context.context_revision) {
+        app.affected=new Set(context.last_affected); app.impactLabel="Érintett bejegyzések";
+      }
+      app.context=context;
       app.entries=page.items; app.byId=new Map(page.items.map(entry=>[entry.entry_id,entry])); app.revision=page.revision;
       app.project.revision=page.revision;
       for (const entry of app.entries) {
@@ -264,7 +301,8 @@ async function refreshProject(force=false) {
         if (!app.drafts.has(app.selectedId)) app.drafts.set(app.selectedId,newDraft(app.byId.get(app.selectedId),app.revision));
         renderEditor();
       }
-    }
+      renderContext();
+    } else if (changedJob) renderContext();
     renderProject(); renderJob(); renderReadiness();
     void ensureTargetValidation();
     const jobKey=JSON.stringify([job.state,job.freshness,job.batch_id]);
@@ -310,6 +348,7 @@ function renderReadiness() {
   const titles={review:`${view.pending.length} bejegyzés ellenőrzésre vár`,checking:"Az export ellenőrzése folyamatban",
     ready:"A fordítás letölthető",invalid:"A fordítás exportja javítást igényel",error:"Az export ellenőrzése nem sikerült"};
   text("readiness-title",`${view.agentFinished ? "Az agent végzett · " : ""}${titles[view.state]}`);
+  text("issue-count",String(view.pending.length+Number(Boolean(view.issue))));
   $("readiness-card").className=`readiness-card ${view.state}`;
   text("readiness-count",`${view.reviewedCount} / ${view.total} átnézett bejegyzés`);
   let detail;
@@ -353,7 +392,10 @@ async function ensureTargetValidation(force=false) {
     if (app.projectId !== projectId || app.revision !== revision || app.targetValidation !== validation) return;
     app.targetValidation={...validation,status:"error",issue:{code:error.code,message:error.message}};
   } finally {
-    if (app.projectId === projectId) renderReadiness();
+    if (app.projectId === projectId) {
+      renderReadiness();
+      if (app.contextPanel === "issues") renderContext();
+    }
   }
 }
 
@@ -377,11 +419,13 @@ function renderJob() {
   const detail=[];
   if (stale && ["running","pause_requested"].includes(job.state)) detail.push("Az agent nem adott friss életjelet; nem tudjuk, dolgozik-e még.");
   else if (job.state === "pause_requested") detail.push("A szünetet kértük, az agent még nem igazolta vissza.");
+  else if (job.batch_id && job.state === "pending") detail.push("Az előkészített csomag külső agentre vár.");
   else if (!job.agent_label) detail.push("Az agent munkája itt követhető. Kézzel is szerkeszthetsz.");
   else detail.push(phaseLabels[job.phase] || job.phase);
   if (job.batch_id && app.batch?.batch_id === job.batch_id && app.batch.state === "prepared") {
     const ordinals=app.batch.units.flatMap(unit=>unit.source_entries.map(entry=>entry.ordinal));
-    detail.push(`Most: #${Math.min(...ordinals)}–${Math.max(...ordinals)}`);
+    const numbers=ordinals.length <= 6 ? ordinals.map(n=>`#${n}`).join(", ") : `${ordinals.length} bejegyzés`;
+    detail.push(`Csomag · ${numbers}`);
   }
   $("job-detail").textContent=detail.join(" · ");
   $("activity-icon").className=`activity-icon${active ? " working" : ""}${stale && job.state === "running" ? " stale" : ""}`;
@@ -402,7 +446,19 @@ function renderJob() {
 }
 
 function matches(entry) {
+  if ($("filter").value === "affected" && !app.affected.has(entry.ordinal)) return false;
+  if ($("filter").value === "stale" && !entry.stale_reasons?.length) return false;
   return matchesEntry(entry,$("filter").value,$("search").value);
+}
+
+function staleLabel(entry) {
+  const labels={source:"forrás",timing:"időzítés",context:"kontextus"};
+  return (entry.stale_reasons || []).map(reason=>labels[reason] || reason).join(", ");
+}
+
+function focusEditor(field) {
+  $(field).focus({preventScroll:true});
+  $("editor").scrollIntoView({block:"nearest"});
 }
 
 function rowNodes(entry) {
@@ -413,15 +469,25 @@ function rowNodes(entry) {
   source.className="cue-text source"; target.className="cue-text"; state.className="cue-state";
   const badge=document.createElement("span"), protection=document.createElement("span"), dirty=document.createElement("span");
   badge.className="badge"; protection.className="protected-label"; dirty.className="dirty-label"; state.append(badge,protection,dirty);
-  row.append(anchor,source,target,state); row.addEventListener("click",()=>selectEntry(entry.entry_id));
-  row.addEventListener("keydown",event=>{ if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectEntry(entry.entry_id); $("source-editor").focus(); } });
+  source.title="Forrás szerkesztése"; target.title="Fordítás szerkesztése";
+  row.append(anchor,source,target,state);
+  row.addEventListener("click",event=>{
+    selectEntry(entry.entry_id);
+    if (event.target === source || event.target === target) focusEditor(event.target === source ? "source-editor" : "target-editor");
+  });
+  row.addEventListener("keydown",event=>{
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault(); selectEntry(entry.entry_id);
+      if (event.key === "Enter") focusEditor(event.shiftKey ? "source-editor" : "target-editor");
+    }
+  });
   return {row,number,time,source,target,badge,protection,dirty,lastFingerprint:null};
 }
 
 function renderRows() {
   if (!app.projectId) return;
   let visible=0; const fragment=document.createDocumentFragment();
-  const activeOrdinals=app.job?.state === "running" && app.job.freshness === "fresh" && app.batch?.batch_id === app.job.batch_id
+  const activeOrdinals=app.job?.state === "running" && app.job.freshness === "fresh" && app.batch && app.batch.batch_id === app.job.batch_id
     ? new Set(app.batch.units.flatMap(unit=>unit.source_entries.map(entry=>entry.ordinal))) : new Set();
   for (const entry of app.entries) {
     let nodes=app.rows.get(entry.entry_id);
@@ -432,7 +498,7 @@ function renderRows() {
       nodes.time.textContent=`${formatTimestamp(entry.start_ms)} →\n${formatTimestamp(entry.end_ms)}`;
       nodes.source.textContent=entry.source_text; nodes.target.textContent=entry.target?.text || "Még nincs fordítás";
       nodes.target.className=`cue-text${entry.target ? "" : " missing"}`;
-      nodes.badge.textContent=reviewed(entry) ? "Átnézve" : entry.target ? "Ellenőrizendő" : "Nincs fordítás";
+      nodes.badge.textContent=staleLabel(entry) ? `Elavult · ${staleLabel(entry)}` : reviewed(entry) ? "Átnézve" : entry.target ? "Ellenőrizendő" : "Nincs fordítás";
       nodes.badge.className=`badge${reviewed(entry) ? "" : entry.target ? " warning" : " muted"}`;
       nodes.protection.textContent=entry.target?.protected ? "Kézi védelem" : "";
       nodes.protection.hidden=!entry.target?.protected;
@@ -448,6 +514,8 @@ function renderRows() {
   $("no-matches").hidden=visible !== 0;
   const dirtyCount=[...app.drafts.values()].filter(isDirty).length;
   $("draft-count").textContent=`${dirtyCount} mentetlen javítás`; $("draft-count").hidden=dirtyCount === 0;
+  $("selection-tools").hidden=!app.selectedId || app.rows.get(app.selectedId)?.row.hidden;
+  updateContextControls();
 }
 
 function selectedDraft() { return app.drafts.get(app.selectedId); }
@@ -471,6 +539,12 @@ function renderEditor() {
   const draft=selectedDraft(); if (!draft) return;
   const entry=app.byId.get(draft.entryId); if (!entry) return;
   $("editor-title").textContent=`Bejegyzés #${String(entry.ordinal).padStart(3,"0")}`;
+  $("selected-number").textContent=`Kijelölve · #${entry.ordinal}`;
+  const stale=staleLabel(entry);
+  $("translation-status").textContent=[entry.target?.protected && "Kézi védelem",
+    entry.target && `Fordítás kontextusa · ${entry.target.context_revision ?? "—"}`,
+    stale && `Elavult fordítás · módosult adat — ${stale}`].filter(Boolean).join("   ·   ");
+  $("translation-status").classList.toggle("stale",Boolean(stale));
   const dirty=isDirty(draft), blocked=Boolean(draft.conflict), saving=app.busyKind === "save" || app.pending?.kind === "save" && app.pending?.meta.entry_id === draft.entryId;
   $("save-status").textContent=saving ? "Mentés ellenőrzése…" : blocked ? "Párhuzamos változás" : dirty ? "Mentetlen javítás" : "Mentve";
   $("save-status").className=`save-status${blocked ? " conflict" : dirty ? " dirty" : ""}`;
@@ -528,7 +602,7 @@ async function importFile(event) {
 }
 
 function hasProjectDrafts() {
-  return [...app.drafts.values()].some(d=>app.byId.has(d.entryId) && isDirty(d));
+  return app.contextEdit?.dirty || [...app.drafts.values()].some(d=>app.byId.has(d.entryId) && isDirty(d));
 }
 
 async function confirmDraftExport(plan) {
@@ -596,14 +670,359 @@ async function openHistory() {
   } catch(error) { $("history-list").textContent=error.message; }
 }
 
+const kinds={address:"Megszólítás",name:"Névhasználat",nickname:"Becenév",term:"Kifejezés",
+  identity:"Film vagy epizód azonosítása",story:"Történet",genre:"Műfaj",tone:"Hangnem",
+  character:"Szereplő",relationship:"Kapcsolat",scene:"Jelenet",speaker:"Beszélő",question:"Nyitott kérdés"};
+const scopes={series:"Sorozat",film:"Film",episode:"Epizód",scene:"Jelenet"};
+const origins={human:"Emberi döntés",observation:"Megfigyelés",inference:"Következtetés",metadata:"Metaadat"};
+const reasons={gap:"időrés",topic:"témaváltás",marker:"szöveges jel",start:"kezdés"};
+const panelNames={records:"Kontextus és glosszárium",questions:"Nyitott kérdések és bizonytalan adatok",
+  scenes:"Jelenetek",issues:"Javítandó bejegyzések",proposals:"Fordítási javaslatok"};
+for (const [id,options] of [["record-kind",kinds],["context-filter",kinds],["record-scope",scopes],["record-origin",origins]]) {
+  for (const [key,label] of Object.entries(options)) $(id).add(new Option(label,key));
+}
+
+function node(tag,text,className="") {
+  const el=document.createElement(tag); el.textContent=text; el.className=className; return el;
+}
+
+function action(label,run,primary=false) {
+  const button=node("button",label,`button compact${primary ? " primary" : ""}`);
+  button.type="button"; button.addEventListener("click",run); return button;
+}
+
+function rangeOf(scene) {
+  return app.entries.filter(e=>e.ordinal >= scene.start && e.ordinal <= scene.end).map(e=>e.ordinal);
+}
+
+function openPanel(panel) {
+  if (app.contextEdit || !app.context) return;
+  app.contextPanel=panel; renderContext(); $("context-list").scrollTop=0;
+  if (panel) $("context").scrollIntoView({block:"nearest"});
+}
+
+function showImpact(ordinals,label="Érintett bejegyzések",focusOrdinal=ordinals[0]) {
+  app.affected=new Set(ordinals); app.impactLabel=label;
+  $("search").value=""; $("filter").value=ordinals.length ? "affected" : "all";
+  openPanel(null);
+  const entry=app.entries.find(e=>e.ordinal === focusOrdinal);
+  if (entry) {
+    selectEntry(entry.entry_id,true);
+    $("impact-bar").scrollIntoView({block:"nearest"});
+  } else renderRows();
+}
+
+function inspectEntry(entry) {
+  if (!entry) return;
+  $("filter").value="all"; $("search").value="";
+  openPanel(null); selectEntry(entry.entry_id,true); focusEditor("target-editor");
+}
+
+function renderRecord(record) {
+  const item=node("article","","record-item"), info=node("div","");
+  const bounds=record.scope === "scene" ? ` · #${record.start}–${record.end}` : "";
+  info.append(node("small",`${kinds[record.kind]} · ${scopes[record.scope]}${bounds} · ${origins[record.origin]}`),
+    node("strong",record.key),node("p",record.value));
+  const person=value=>value === "unknown" ? "ismeretlen" : value;
+  const details=[record.speaker && `Beszélő · ${person(record.speaker)}`,record.addressee && `Címzett · ${person(record.addressee)}`,
+    record.aliases?.length && `Más nevek · ${record.aliases.join(", ")}`,record.forms?.length && `Alakok · ${record.forms.join(", ")}`];
+  if (details.some(Boolean)) info.append(node("p",details.filter(Boolean).join(" / ")));
+  info.append(node("small",`${record.source} · ${record.actor} · v${record.version}${record.inherited_from ? " · átvett adat" : ""}`));
+  if (record.needs_review || record.origin === "inference") info.append(node("span","Ellenőrizendő","badge warning"));
+  const tools=node("div","","context-tools");
+  if (record.evidence_ids?.length) {
+    const evidence=record.evidence_ids.map(id=>app.byId.get(id)?.ordinal).filter(Boolean);
+    tools.append(action(`Bizonyíték (${evidence.length})`,()=>showImpact(evidence,"Bizonyíték")));
+  }
+  if (record.affected.length) tools.append(action(`Érintettek (${record.affected.length})`,()=>showImpact(record.affected,record.key)));
+  if (record.scope === "scene") tools.append(action(`#${record.start}–${record.end} megnyitása`,()=>showImpact(rangeOf(record),record.key)));
+  tools.append(action("Szerkesztés",()=>editContext(record)));
+  item.append(info,tools); return item;
+}
+
+function renderSuggestion(scene,index) {
+  const item=node("article","","record-item"), info=node("div","");
+  info.append(node("strong",`#${scene.start}–${scene.end} · ${formatTimestamp(scene.start_ms)} → ${formatTimestamp(scene.end_ms)}`),
+    node("small",`Javasolt határ · ${scene.reasons.map(reason=>reasons[reason] || reason).join(", ")}`));
+  const tools=node("div","","context-tools");
+  tools.append(action("Megnyitás",()=>showImpact(rangeOf(scene),`Jelenetjavaslat · #${scene.start}–${scene.end}`)),
+    action("Határok szerkesztése",()=>editContext({kind:"scene",scope:"scene",key:`Jelenet ${index+1}`,
+      start:scene.start,end:scene.end,origin:"inference",source:`Jelenetjavaslat · #${scene.start}–${scene.end}`})));
+  item.append(info,tools); return item;
+}
+
+function renderIssue(entry) {
+  const item=node("article","","record-item"), info=node("div","");
+  const status=staleLabel(entry) ? `Elavult · ${staleLabel(entry)}` : entry.target ? "Ellenőrizendő" : "Hiányzó fordítás";
+  info.append(node("strong",`#${entry.ordinal} · ${status}${entry.target?.protected ? " · Kézi védelem" : ""}`),
+    node("p",entry.target?.text || entry.source_text));
+  const tools=node("div","","context-tools");
+  tools.append(action("Javítás",()=>inspectEntry(entry)),action("Újrafordítás",()=>showImpact([entry.ordinal])));
+  item.append(info,tools); return item;
+}
+
+function renderProposal(proposal) {
+  const item=node("article","","proposal"), stale=proposal.state === "stale";
+  item.append(node("strong",`${proposal.actor} · ${proposal.entries.length} bejegyzés · ${proposal.context_revision}. kontextusváltozat`));
+  if (stale) item.append(node("p","Elavult javaslat. Az alapjául szolgáló adatok megváltoztak, ezért csak elutasíthatod.","form-error"));
+  for (const change of proposal.entries) {
+    const entry=app.byId.get(change.entry_id), pair=node("div","","comparison");
+    const anchor=node("div","");
+    const label=action(`#${change.ordinal}${entry?.target?.protected ? " · Kézi védelem" : ""}`,()=>inspectEntry(entry));
+    anchor.append(label,node("p",entry?.source_text || ""));
+    const current=node("div",""), proposed=node("div","");
+    current.append(node("small","Jelenlegi fordítás"),node("p",entry?.target?.text ?? "Még nincs fordítás"));
+    proposed.append(node("small","Javaslat"),node("p",change.text));
+    pair.append(anchor,current,proposed); item.append(pair);
+  }
+  const tools=node("div","","context-tools");
+  const reject=action("Elutasítás",()=>decideProposal(proposal,"reject"));
+  reject.dataset.decision="reject"; tools.append(reject);
+  if (!stale) {
+    const accept=action("Javaslat elfogadása",()=>decideProposal(proposal,"accept"),true);
+    accept.dataset.decision="accept"; tools.append(accept);
+  }
+  item.append(tools); return item;
+}
+
+function renderContext() {
+  const c=app.context, panel=app.contextPanel;
+  if (!c) return;
+  $("context").hidden=false;
+  const questions=c.records.filter(record=>record.kind === "question" || record.needs_review || record.origin === "inference");
+  const glossaryReviews=c.glossary_reviews || [];
+  $("proposal-count").classList.toggle("active",Boolean(c.proposals.length));
+  for (const [id,count] of [["record",c.records.length],["question",questions.length+glossaryReviews.length],["proposal",c.proposals.length]]) {
+    $(`${id}-count`).textContent=count;
+  }
+  for (const button of document.querySelectorAll("[data-panel]")) {
+    button.setAttribute("aria-expanded",String(button.dataset.panel === panel));
+    button.setAttribute("aria-controls","context-panel");
+  }
+  $("context-panel").hidden=!panel || Boolean(app.contextEdit);
+  if (panel && !app.contextEdit) {
+    const list=$("context-list"), content=document.createDocumentFragment();
+    $("context-title").textContent=panelNames[panel];
+    $("context-filter").hidden=panel !== "records";
+    $("context-inherit").hidden=panel !== "records" || !inheritanceSources().length;
+    $("context-new").hidden=["issues","proposals"].includes(panel);
+    $("context-new").textContent=panel === "questions" ? "＋ Új kérdés" : panel === "scenes" ? "＋ Új jelenet" : "＋ Új adat";
+    if (panel === "records") {
+      const candidate=c.candidate || {};
+      const title=[candidate.title,candidate.year,candidate.season != null && `${candidate.season}. évad`,
+        candidate.episode != null && `${candidate.episode}. rész`].filter(Boolean).join(" · ");
+      const summary=node("div","","context-tools");
+      summary.append(node("small",`${c.context_revision}. változat · Fájlnév alapján, ellenőrizendő · ${title || "Nincs találat"}`));
+      if (!c.records.some(record=>record.kind === "identity")) summary.append(action("Azonosítás",()=>editContext({
+        kind:"identity",scope:candidate.episode != null ? "episode" : "film",key:title,source:candidate.source || "Fájlnév",origin:"inference"})));
+      if (c.last_affected.length) summary.append(action(`Legutóbb érintett (${c.last_affected.length})`,()=>showImpact(c.last_affected)));
+      content.append(summary);
+      const records=c.records.filter(record=>!$("context-filter").value || record.kind === $("context-filter").value);
+      if (!records.length) content.append(node("p","Nincs ilyen adat. Az Új adat gombbal rögzíthetsz megszólítást, nevet vagy történeti részletet."));
+      for (const record of records) content.append(renderRecord(record));
+    } else if (panel === "scenes") {
+      for (const record of c.records.filter(record=>record.kind === "scene")) content.append(renderRecord(record));
+      content.append(node("p","A javasolt határokat ellenőrizd a párbeszéd alapján. Szerkesztésük megőrzi az időzítést."));
+      c.suggestions.forEach((scene,index)=>content.append(renderSuggestion(scene,index)));
+    } else if (panel === "questions") {
+      for (const review of glossaryReviews) {
+        const record=c.records.find(r=>r.id === review.record_id);
+        const item=node("article","","record-item");
+        item.append(node("p",`Ellenőrizd a név vagy kifejezés alakját · ${record.key} → ${record.value}. Lehet helyes ragozás is.`),
+          action(`#${review.ordinals.join(", #")} megnyitása`,()=>showImpact(review.ordinals,record.key)));
+        content.append(item);
+      }
+      for (const record of questions) content.append(renderRecord(record));
+      if (!questions.length && !glossaryReviews.length) content.append(node("p","Nincs rögzített bizonytalanság. Ha például nem ismert a beszélő, itt feljegyezheted a kérdést."));
+    } else if (panel === "issues") {
+      const {pending:issues,issue}=readiness();
+      if (issue) {
+        const detail=node("article","","record-item");
+        detail.append(node("p",issueMessage(issue),"form-error"),action("Ellenőrzés megnyitása",showReviewEntries));
+        content.append(detail);
+      } else if (!issues.length) content.append(node("p","Minden fordítás átnézett. A szerkezeti ellenőrzés eredményét az export állapota mutatja."));
+      for (const entry of issues) content.append(renderIssue(entry));
+    } else if (panel === "proposals") {
+      if (app.job?.batch_id) {
+        content.append(node("p","Az előkészített csomagot külső agent dolgozza fel. Add át neki a csomagazonosítót, ha még nem kapta meg."));
+        content.append(node("code",app.job.batch_id));
+      } else if (!c.proposals.length) content.append(node("p","Nincs elbírálásra váró javaslat. Jelölj ki egy bejegyzést, majd válaszd a Célzott újrafordítást."));
+      for (const proposal of c.proposals) content.append(renderProposal(proposal));
+    }
+    list.replaceChildren(content);
+  }
+  updateContextControls();
+}
+
+function updateContextControls() {
+  const c=app.context, edit=app.contextEdit, locked=app.busy || Boolean(app.pending);
+  $("import-open").disabled=Boolean(edit) || locked;
+  if (!c) return;
+  for (const button of document.querySelectorAll("[data-panel], #target-one, #show-scene, #context-new, #context-inherit")) {
+    button.disabled=Boolean(edit) || locked;
+  }
+  $("context-fields").disabled=locked;
+  if (edit) {
+    const changed=edit.revision !== c.context_revision || edit.source !== sourceVersion();
+    const current=edit.id && c.records.find(record=>record.id === edit.id);
+    $("context-conflict").hidden=!changed;
+    $("context-conflict").textContent=changed ? `Közben változott a forrás, az időzítés vagy a kontextus. ${current ? `Mentett adat · ${current.key} — ${current.value}. ` : ""}A friss változat betöltése elveti a mezők mentetlen tartalmát.` : "";
+    $("context-save").disabled=changed; $("context-delete").disabled=changed;
+    $("context-reload").hidden=!changed;
+  }
+  for (const button of $("context-list").querySelectorAll("[data-decision]")) button.disabled=locked;
+  $("affected-option").disabled=!app.affected.size;
+  const active=$("filter").value === "affected" && app.affected.size;
+  $("impact-bar").hidden=!active;
+  if (active) {
+    const visible=app.entries.filter(matches), count=visible.length;
+    $("impact-title").textContent=`${app.impactLabel} · ${count} / ${app.affected.size} bejegyzés`;
+    const links=$("impact-links"), first=visible.slice(0,8), key=first.map(e=>e.entry_id).join(",")+":"+count;
+    if (links.dataset.key !== key) {
+      links.dataset.key=key;
+      links.replaceChildren(...first.map(entry=>action(`#${entry.ordinal}`,()=>selectEntry(entry.entry_id,true))));
+      if (count > first.length) links.append(node("small",`+ ${count-first.length} a listában`));
+    }
+    const unavailable=["paused","pause_requested","cancelled","failed"].includes(app.job?.state);
+    const reason=app.job?.batch_id ? "Már van függő csomag. Az azonosítót a Javaslatok alatt találod."
+      : unavailable ? "Folytasd az agent munkáját az előkészítéshez."
+      : edit || hasProjectDrafts() ? "Előbb fejezd be a szerkesztést és mentsd a javításokat."
+      : "A látható sorok teljes fordítási egységeit külső agent dolgozza fel. A javaslatot te fogadod el.";
+    $("impact-hint").textContent=reason;
+    $("impact-prepare").disabled=!count || locked || unavailable || Boolean(app.job?.batch_id) || Boolean(edit) || hasProjectDrafts();
+  }
+}
+
+function syncContextFields() {
+  const kind=$("record-kind").value, scope=$("record-scope");
+  if (kind === "scene") scope.value="scene";
+  scope.disabled=kind === "scene";
+  const range=scope.value === "scene";
+  $("record-first").hidden=$("record-last").hidden=!range;
+  $("record-start").disabled=$("record-end").disabled=!range;
+  $("record-start").max=$("record-end").max=app.entries.length;
+  const glossary=["name","nickname","term"].includes(kind);
+  $("key-label").textContent=glossary ? "Forrásalak" : kind === "identity" ? "Cím, év, évad és rész" : kind === "address" ? "Név vagy megszólítás a forrásban" : "Téma vagy név";
+  $("value-label").textContent=glossary ? "Kötött célnyelvi alak" : kind === "address" ? "Megszólítás és tegezés vagy magázás" : kind === "question" ? "Kérdés" : "Leírás";
+  $("record-hint").textContent=kind === "scene" ? "A határokat teljes fordítási egységekre állítsd. Az időzítés változatlan marad."
+    : range ? "A döntés csak a megadott sorszámok között érvényes."
+    : "A forrás megadásával később is visszakereshető, mire épül a döntés. A bizonytalan adatot jelöld következtetésként.";
+}
+
+function currentScene() {
+  const entry=app.byId.get(app.selectedId);
+  if (!entry || !app.context) return null;
+  const contains=scene=>scene.start <= entry.ordinal && scene.end >= entry.ordinal;
+  return app.context.records.find(record=>record.kind === "scene" && contains(record))
+    || app.context.suggestions.find(contains);
+}
+
+function inheritanceSources() {
+  return app.projects.filter(project=>project.project_id !== app.projectId &&
+    project.source_language === app.project?.source_language && project.target_language === app.project?.target_language);
+}
+
+function editContext(record={},inherit=false) {
+  if (app.pending || app.busy || !app.context) return;
+  app.contextEdit={id:record.id,revision:app.context.context_revision,source:sourceVersion(),inherit,dirty:false};
+  $("context-panel").hidden=true; $("context-form").hidden=false;
+  $("context-heading").textContent=inherit ? "Sorozatszótár átvétele" : record.id ? "Kontextus szerkesztése" : "Új kontextusadat";
+  $("context-save").textContent=inherit ? "Szótár átvétele" : "Kontextus mentése";
+  $("context-delete").hidden=!record.id;
+  $("context-record").hidden=inherit; $("inherit-fields").hidden=!inherit;
+  for (const input of $("context-record").querySelectorAll("input,textarea,select")) input.disabled=inherit;
+  $("inherit-project").disabled=!inherit;
+  if (inherit) {
+    const projects=inheritanceSources();
+    $("inherit-project").replaceChildren(new Option("Válassz projektet",""),
+      ...projects.map(project=>new Option(`${project.name} · ${project.source_language} → ${project.target_language}`,project.project_id)));
+  } else {
+    const scene=currentScene(), ordinal=app.byId.get(app.selectedId)?.ordinal || 1;
+    $("record-kind").value=record.kind || "address"; $("record-origin").value=record.origin || "human";
+    $("record-scope").value=record.scope || (["scene","address","speaker","question","relationship"].includes($("record-kind").value) ? "scene" : "episode");
+    $("record-start").value=record.start ?? scene?.start ?? ordinal;
+    $("record-end").value=record.end ?? scene?.end ?? ordinal;
+    for (const key of ["key","value","source"]) $(`record-${key}`).value=record[key] || "";
+    for (const key of ["speaker","addressee"]) $(`record-${key}`).value=record[key] === "unknown" ? "" : record[key] || "";
+    for (const key of ["aliases","forms"]) $(`record-${key}`).value=(record[key] || []).join("\n");
+    $("record-evidence").value=(record.evidence_ids || []).map(id=>app.byId.get(id)?.ordinal).join(", ");
+    syncContextFields();
+  }
+  updateContextControls();
+  $(inherit ? "inherit-project" : record.id ? "record-value" : "record-kind").focus({preventScroll:true});
+  $("context-form").scrollIntoView({block:"nearest"});
+}
+
+function sourceVersion() {
+  return app.entries.map(e=>`${e.source_revision}.${e.timing_revision}`).join(",");
+}
+
+function closeContextEdit() {
+  app.contextEdit=null; $("context-form").hidden=true; $("context-form").reset();
+  renderContext();
+}
+
+function projectMutation(kind,operationName,payload) {
+  if (!app.context || app.context.revision !== app.revision) return;
+  return mutation(kind,"/api/v1/operations",operationName,{project_id:app.projectId,
+    actor:"GUI",expected_project_revision:app.revision,...payload});
+}
+
+async function saveContext(event) {
+  event.preventDefault();
+  const edit=app.contextEdit;
+  if (!edit || edit.revision !== app.context.context_revision || edit.source !== sourceVersion()) return;
+  if (edit.inherit) return projectMutation("context","context.edit",{inherit_from:$("inherit-project").value});
+  const record=edit.id ? {id:edit.id} : {};
+  for (const key of ["kind","scope","origin","key","value","source","speaker","addressee"]) {
+    const value=$(`record-${key}`).value.trim();
+    if (value) record[key]=value;
+  }
+  for (const key of ["aliases","forms"]) {
+    const values=$(`record-${key}`).value.split("\n").map(value=>value.trim()).filter(Boolean);
+    if (values.length) record[key]=values;
+  }
+  const evidence=$("record-evidence").value.trim();
+  if (evidence) {
+    const numbers=new Set(evidence.split(/[,\s]+/).map(Number));
+    record.evidence_ids=app.entries.filter(entry=>numbers.has(entry.ordinal)).map(entry=>entry.entry_id);
+    if (numbers.size !== record.evidence_ids.length || numbers.size > 64) {
+      notify("Bizonyítékként legfeljebb 64 létező sorszámot adj meg.","error"); return;
+    }
+  }
+  if (record.scope === "scene") {
+    record.start=$("record-start").valueAsNumber; record.end=$("record-end").valueAsNumber;
+    if (record.start > record.end) { notify("A záró sorszám nem lehet kisebb a kezdőnél.","error"); return; }
+  }
+  return projectMutation("context","context.edit",{record});
+}
+
+function decideProposal(proposal,decision) {
+  if (!app.context.proposals.includes(proposal)) return;
+  const args={proposal_id:proposal.proposal_id,decision};
+  if (decision === "accept") {
+    if (proposal.state !== "pending") return;
+    if (proposal.entries.some(change=>{const draft=app.drafts.get(change.entry_id); return draft && isDirty(draft);})) {
+      notify("Az érintett sorokhoz mentetlen javítás tartozik. Elfogadás előtt mentsd vagy vesd el.","error"); return;
+    }
+    const protectedEntries=proposal.entries.filter(change=>change.protected);
+    if (protectedEntries.length) {
+      const numbers=protectedEntries.map(change=>`#${change.ordinal}`).join(", ");
+      if (!confirm(`Védett kézi fordítás cseréje (${numbers}). A védelem megmarad. Biztosan elfogadod a teljes javaslatot?`)) return;
+      args.confirm_protected=true;
+    }
+  }
+  return projectMutation("decide","proposal.decide",args);
+}
+
 async function controlJob(action) {
   await mutation("control","/api/v1/operations","job.control",{project_id:app.projectId,action},{action});
 }
 
-async function migrateWorkspace() {
+async function migrateWorkspace(version) {
   if (app.busy) return; setBusy(true);
   try {
-    await operation("workspace.migrate",{expected_version:1});
+    await operation("workspace.migrate",{expected_version:version});
     $("global-message").hidden=true; await loadProjects();
     if (app.projects.length) await selectProject(app.projects[0].project_id);
     notify("A munkatér frissítve. A korábbi adatbázis mentése a munkatérben megmaradt.");
@@ -625,8 +1044,12 @@ async function start() {
     persistPending();
     setBusy(false);
     const doctor=await operation("doctor");
+    if (doctor.latest_schema_version < 3) {
+      notify("A régebbi helyi kiszolgáló fut. A mentések befejezése után állítsd le, majd indítsd újra a Feliratműhelyt.","warning");
+      return;
+    }
     if (doctor.migration_required) {
-      notify("Ez egy korábbi munkatér. A szerkesztéshez frissítés szükséges; előtte automatikusan adatbázismentés készül.","warning",{label:"Munkatér frissítése",run:migrateWorkspace});
+      notify(`Munkatér frissítése szükséges (${doctor.schema_version} → ${doctor.latest_schema_version}). Előtte automatikusan adatbázismentés készül.`,"warning",{label:"Munkatér frissítése",run:()=>migrateWorkspace(doctor.schema_version)});
       return;
     }
     await loadProjects();
@@ -640,6 +1063,45 @@ async function start() {
   }
 }
 
+for (const button of document.querySelectorAll("[data-panel]")) button.addEventListener("click",()=>{
+  openPanel(app.contextPanel === button.dataset.panel ? null : button.dataset.panel);
+});
+$("context-close").addEventListener("click",()=>openPanel(null));
+$("context-filter").addEventListener("change",()=>openPanel("records"));
+$("context-new").addEventListener("click",()=>editContext({kind:app.contextPanel === "scenes" ? "scene"
+  : app.contextPanel === "questions" ? "question" : $("context-filter").value || "address"}));
+$("context-inherit").addEventListener("click",()=>editContext({},true));
+$("context-form").addEventListener("submit",saveContext);
+$("context-form").addEventListener("input",()=>{ if (app.contextEdit) app.contextEdit.dirty=true; });
+$("context-cancel").addEventListener("click",closeContextEdit);
+$("context-reload").addEventListener("click",()=>{
+  const current=app.context.records.find(record=>record.id === app.contextEdit.id);
+  if (current) editContext(current); else closeContextEdit();
+});
+$("context-delete").addEventListener("click",()=>{
+  const edit=app.contextEdit;
+  if (edit?.id && edit.revision === app.context.context_revision && confirm("Törlöd ezt az adatot a kontextusból? Az érintett fordításokat újra ellenőrizni kell.")) {
+    projectMutation("context","context.edit",{delete_id:edit.id});
+  }
+});
+for (const key of ["kind","scope"]) $(`record-${key}`).addEventListener("change",syncContextFields);
+$("edit-source").addEventListener("click",()=>focusEditor("source-editor"));
+$("edit-target").addEventListener("click",()=>focusEditor("target-editor"));
+$("show-scene").addEventListener("click",()=>{
+  const scene=currentScene();
+  if (scene) showImpact(rangeOf(scene),scene.key || `Jelenetjavaslat · #${scene.start}–${scene.end}`,app.byId.get(app.selectedId).ordinal);
+  else openPanel("scenes");
+});
+$("target-one").addEventListener("click",()=>showImpact([app.byId.get(app.selectedId).ordinal],"Kijelölt sor"));
+$("impact-clear").addEventListener("click",()=>{
+  $("filter").value="all"; $("search").value=""; selectEntry(app.selectedId,true);
+});
+$("impact-prepare").addEventListener("click",()=>{
+  const ids=app.entries.filter(matches).map(entry=>entry.entry_id);
+  if ($("filter").value === "affected" && ids.length && !$("impact-prepare").disabled) {
+    projectMutation("prepare","batch.prepare",{entry_ids:ids,max_chars:50000});
+  }
+});
 for (const id of ["import-open","welcome-import"]) $(id).addEventListener("click",openImport);
 $("help-open").addEventListener("click",()=>$("help-dialog").showModal());
 for (const button of document.querySelectorAll("[data-close]")) button.addEventListener("click",()=>$(button.dataset.close).close());
@@ -651,7 +1113,15 @@ $("export-source").addEventListener("click",()=>exportProject("source"));
 $("export-target").addEventListener("click",()=>exportProject("target"));
 $("review-pending").addEventListener("click",showReviewEntries);
 $("retry-validation").addEventListener("click",()=>ensureTargetValidation(true));
-$("search").addEventListener("input",renderRows); $("filter").addEventListener("change",renderRows);
+function filterRows() {
+  const current=app.byId.get(app.selectedId);
+  if (current && !matches(current)) {
+    const first=app.entries.find(matches);
+    if (first) { selectEntry(first.entry_id); $("cue-list").scrollTop=0; return; }
+  }
+  renderRows();
+}
+$("search").addEventListener("input",filterRows); $("filter").addEventListener("change",filterRows);
 $("previous-entry").addEventListener("click",()=>moveEntry(-1,true)); $("next-entry").addEventListener("click",()=>moveEntry(1,true));
 for (const [id,key] of [["source-editor","source_text"],["target-editor","target_text"],["start-time","start"],["end-time","end"]]) $(id).addEventListener("input",event=>editField(key,event.target.value));
 $("protect-target").addEventListener("change",event=>editField("protected",event.target.checked));
@@ -664,18 +1134,22 @@ $("history-open").addEventListener("click",openHistory);
 $("job-pause").addEventListener("click",()=>controlJob("pause")); $("job-resume").addEventListener("click",()=>controlJob("resume")); $("job-cancel").addEventListener("click",()=>controlJob("cancel"));
 $("pending-receipt").addEventListener("click",checkReceipt); $("pending-retry").addEventListener("click",sendPending);
 $("stop-server").addEventListener("click",async()=>{
-  if ([...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
+  if (app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
   if (app.pending || app.busy) { notify("Előbb ellenőrizd a folyamatban lévő mentést.","warning");return; }
   try { const result=await request("/api/v1/shutdown",{}); if(!result.ok) throw new ToolError(result.error); app.stopped=true;connection(false,"Bezárva");notify("A helyi szolgáltatás leállt. A projekt megmaradt; az indítóval újra megnyitható."); }
   catch(error) {showError(error);}
 });
 $("cue-list").addEventListener("keydown",event=>{if(["ArrowDown","ArrowUp"].includes(event.key)) {event.preventDefault();moveEntry(event.key === "ArrowDown" ? 1 : -1,true);}});
 document.addEventListener("keydown",event=>{
-  if (app.exportConfirmation) return;
+  if (document.querySelector("dialog[open]")) return;
+  if ($("context-form").contains(event.target)) {
+    if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); $("context-form").requestSubmit(); }
+    return;
+  }
   if (event.ctrlKey && event.key === "Enter") {event.preventDefault();saveEdit();}
   if (event.ctrlKey && event.key.toLowerCase() === "k") {event.preventDefault();$("search").focus();}
   if (event.altKey && ["ArrowUp","ArrowDown"].includes(event.key)) {event.preventDefault();moveEntry(event.key === "ArrowDown" ? 1 : -1,true);}
 });
-window.addEventListener("beforeunload",event=>{if(app.pending || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
+window.addEventListener("beforeunload",event=>{if(app.pending || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
 setInterval(()=>{if(app.projectId && !app.stopped) refreshProject().catch(error=>{if(error.code !== "transport_unknown") showError(error);});},1500);
 await start();

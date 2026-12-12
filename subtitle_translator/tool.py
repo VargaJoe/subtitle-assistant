@@ -98,6 +98,18 @@ def build_parser():
     listing.add_argument("--limit", type=int, default=50)
     listing.add_argument("--cursor")
     _common(listing)
+    context = commands.add_parser("context").add_subparsers(dest="action", required=True)
+    for name in ("get", "analyze", "history"):
+        leaf = context.add_parser(name)
+        leaf.add_argument("--project", required=True)
+        if name != "get":
+            leaf.add_argument("--limit", type=int, default=50)
+            leaf.add_argument("--cursor")
+        _common(leaf)
+    proposal = commands.add_parser("proposal").add_subparsers(dest="action", required=True)
+    for leaf in (context.add_parser("edit"), proposal.add_parser("decide")):
+        leaf.add_argument("--request", required=True)
+        _common(leaf)
     workspace = commands.add_parser("workspace").add_subparsers(dest="action", required=True)
     migrate = workspace.add_parser("migrate")
     migrate.add_argument("--expected-version", type=int, default=1)
@@ -136,6 +148,16 @@ def _run(args):
         return service.receipt(args.request_id)
     if args.command == "workspace":
         return service.migrate_workspace(args.expected_version)
+    if args.command == "context":
+        if args.action == "get":
+            return service.get_context(args.project)
+        if args.action == "analyze":
+            return service.analyze_context(args.project, args.limit, args.cursor)
+        if args.action == "history":
+            return service.context_history(args.project, args.limit, args.cursor)
+        return service.edit_context(args.request_data)
+    if args.command == "proposal":
+        return service.decide_proposal(args.request_data)
     if args.command == "entry":
         if args.action == "edit":
             return service.edit_entry(args.request_data)

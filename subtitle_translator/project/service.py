@@ -7,10 +7,11 @@ from .srt import parse_source, render_source
 from .store import SCHEMA_VERSION, WorkspaceStore
 from .common import (API_VERSION, _now, _json, _hash, _request_id, _page, _path,
                      _read_source, _receipt, _project, _diagnostics, _atomic_create)
-from .translation import TranslationOperations
+from .translation import TranslationOperations, _entries, _final, _stale_reasons
+from .context import ContextOperations
 
 
-class ProjectService(TranslationOperations):
+class ProjectService(ContextOperations, TranslationOperations):
     def __init__(self, workspace):
         self.store = WorkspaceStore(workspace)
 
@@ -24,10 +25,11 @@ class ProjectService(TranslationOperations):
                            "project.status", "project.list", "entry.list", "project.validate",
                            "project.export", "request.receipt", "workspace.migrate", "batch.prepare",
                            "batch.get", "batch.submit", "entry.edit", "entry.history", "job.activity",
-                           "entry.restore", "job.status", "job.control", "issue.list"],
+                           "entry.restore", "job.status", "job.control", "issue.list",
+                           "context.get", "context.edit", "context.analyze", "context.history", "proposal.decide"],
             "export_variants": ["source", "original", "target", "draft"],
             "features": {"http_api": True, "translation": "external_agent", "editing": True,
-                         "oauth": False, "gui": True},
+                         "oauth": False, "gui": True, "story_context": True, "proposals": True},
         }
 
     def doctor(self):
@@ -96,11 +98,11 @@ class ProjectService(TranslationOperations):
 
     def status(self, project_id):
         with self.store.connect() as connection:
+            connection.execute("BEGIN")
             project = _project(connection, project_id)
             diagnostics = _diagnostics(connection, project_id)
             counts = {"untranslated": project["entry_count"]}
             if connection.execute("PRAGMA user_version").fetchone()[0] >= 2:
-                from .translation import _entries, _final
                 counts = {}
                 for entry in _entries(connection, project_id):
                     state = entry["translation_state"] or "untranslated"
@@ -125,18 +127,23 @@ class ProjectService(TranslationOperations):
     def list_entries(self, project_id, limit=50, cursor=None):
         offset = _page(limit, cursor)
         with self.store.connect() as connection:
+            connection.execute("BEGIN")
             project = _project(connection, project_id)
-            rows = connection.execute(
-                """SELECT entry_id, ordinal, source_index, source_line, source_text,
-                   start_ms, end_ms, source_revision, timing_revision
-                   FROM entries WHERE project_id = ? AND ordinal > ? ORDER BY ordinal LIMIT ?""",
-                (project_id, offset, limit + 1),
-            ).fetchall()
-            items = [dict(row) for row in rows[:limit]]
-            if connection.execute("PRAGMA user_version").fetchone()[0] >= 2:
-                for item in items:
-                    target = connection.execute("SELECT text, state, review_state, protected FROM translations WHERE entry_id=?", (item["entry_id"],)).fetchone()
-                    item["target"] = dict(target) if target else None
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            rows = (_entries(connection, project_id, offset, limit+1) if version >= 2 else
+                    connection.execute("SELECT * FROM entries WHERE project_id=? AND ordinal>? ORDER BY ordinal LIMIT ?",
+                                       (project_id, offset, limit+1)).fetchall())
+            items = [{k: row[k] for k in ("entry_id", "ordinal", "source_index", "source_line", "source_text",
+                                          "start_ms", "end_ms", "source_revision", "timing_revision",
+                                          "original_start_ms", "original_end_ms")} for row in rows[:limit]]
+            if version >= 2:
+                for item, e in zip(items, rows):
+                    item["required_version"] = e["required_version"]
+                    item["stale_reasons"] = _stale_reasons(e, project["context_revision"])
+                    item["target"] = None if e["target_text"] is None else {
+                        "text": e["target_text"], "state": e["translation_state"],
+                        "review_state": e["review_state"], "protected": e["protected"],
+                        **{k: e["translated_" + k] for k in ("source_revision", "timing_revision", "context_revision")}}
             return {"project_id": project_id, "revision": project["revision"],
                     "items": items, "total": project["entry_count"],
                     "next_cursor": str(items[-1]["ordinal"]) if len(rows) > limit else None}
@@ -163,6 +170,7 @@ class ProjectService(TranslationOperations):
 
     def validate(self, project_id):
         with self.store.connect() as connection:
+            connection.execute("BEGIN")
             project, raw, entries = self._source_data(connection, project_id)
             exported = parse_source(render_source(entries))
             if exported.errors or len(exported.entries) != len(entries):

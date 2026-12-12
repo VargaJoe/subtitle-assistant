@@ -1,6 +1,6 @@
-# Felirateszköz v1.1 — M0/M1 mag és M2 agentes használat
+# Felirateszköz v1.2 — kontextus és felügyelt fordítás
 
-Állapot: 2026-11-17. M0/M1 és az M2 szolgáltatási műveletei implementáltak. Az API-verzió 1.1, a munkatér sémája 2. A futtatható csoportos fordítási, szerkesztési és HTTP-példák az [agentes munkafolyamatban](agent-tool-workflow.md) találhatók. GUI és tartós történetkontextus későbbi lépés; a sorrend a [fejlesztési tervben](tool-first-development-plan.md) szerepel.
+Az API verziója 1.2, a munkatér sémája 3. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A futtatható példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) írja le.
 
 ## Belépési pont és függőségek
 
@@ -32,9 +32,9 @@ M0 döntés: az eredeti fájl **byte-pontos archívuma a SQLite projekt rekordj�
 | Eredeti adatok | Eredeti byte-ok és SHA-256, indexek, szövegek és időzítés külön megőrzött adatok |
 | Munkaváltozat | Külön `source_text`, `start_ms`, `end_ms`, `source_revision`, `timing_revision`; `entry.edit` művelettel módosítható |
 | Revízió | Új projekt `revision=1`, `context_revision=0`; eredeti adatokra támaszkodó védelmek már működnek |
-| Séma | SQLite `application_id=0x53554241`, `user_version=2` |
+| Séma | SQLite `application_id=0x53554241`, `user_version=3` |
 
-Alaptáblák: `projects`, `entries`, `diagnostics`, `requests`. A v2 hozzáadja a `translations`, `batches`, `changes`, `jobs` táblákat. Új munkatér v2-ként indul; korábbi v1 munkatér olvasható, az új műveletekhez explicit `workspace migrate` kell, meglévő fájlt felül nem író SQLite-backuppal. Idegen/ismeretlen sémát nem alakítunk át. Régi `.progress`, output vagy tanított modell automatikus importja/törlése nincs.
+Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. Új munkatér v3-as. A v1 és v2 adatai olvashatók. Szerkesztés előtt explicit `workspace migrate --expected-version 1` vagy `2` szükséges a doctor szerinti verzióval, régi kliensek bezárása után. A művelet írási zárolás mellett külön, ellenőrzött SQLite-mentést készít. A `before-schema-v1.sqlite3` vagy `before-schema-v2.sqlite3` fájlt soha nem írja felül. Idegen sémát nem alakít át.
 
 ## Szigorú import
 
@@ -92,7 +92,7 @@ Azonos import-UUID és azonos normalizált payload ugyanazt a projektet/eredmén
 
 Exportnál előbb tartós `pending` nyugta foglalja le a pontos műveletet, majd létrejön a fájl és `completed` állapot. Ha a folyamat a fájl létrehozása után megszakad, ugyanazzal az UUID-val és változatlan argumentumokkal a várt fájlhash egyeztethető és a nyugta lezárható. Megváltozott/eltűnt kész exportot a replay nem ír újra. A nyugta ismert eredményeket közöl; külső folyamat vagy kézi fájlváltoztatás esetén nem állít globális fájlrendszer-tranzakciót.
 
-## M2 szerződés és későbbi kontextus
+## Fordítás és kontextus
 
 - Fordítási egység: összefüggő mondat-/párbeszédrész, amely több időzített bejegyzésre és több megjelenítési sorra is átnyúlhat. A tárolási `Entry` nem jelent külön, kontextus nélkül fordítandó mondatot. Az eredeti megjelenítési tördelés nem kötött célnyelvi tördelés.
 - Visszaillesztés: a csoport fordítása új célnyelvi sorfelosztást és eltérő szövegelosztást kaphat, de az eredményt az eredeti bejegyzésazonosítókhoz és azok aktuális start/stop időablakaihoz kell illeszteni. Sortörésből nem keletkezik új időbélyeg vagy indexeltolódás; a csoportot az API-csomag mérethatára sem vághatja el észrevétlenül.
@@ -101,11 +101,15 @@ Exportnál előbb tartós `pending` nyugta foglalja le a pontos műveletet, majd
 - Kézi forrás/időzítés: a munkaváltozat változik, az archívum nem; érintett kontextus/fordítás felülvizsgálandó, régi agentcsomag ütközik.
 - Kézi célszöveg: alapból védett; nem azonos a teljes jelenet emberi elfogadásával.
 - Fordítási csomag: azonosítók, forráshash/revíziók, kontextusverzió, csak olvasható előzmény/folytatás; válaszban fordítás, nem kitalált időbélyegek.
-- Későbbi M3 kontextus: film/sorozat/epizód/jelenet, állítás és bizonyíték, érvényességi tartomány; ismeretlen beszélő/címzett engedett. M2 csak a környező feliratot és korábbi célszöveget adja át; a kontextusrevízió fenntartott alapja 0.
+- A `context.analyze` az egész feliratot teljes fordítási egységekben lapozza, az eredeti és a munkaidőkkel. A jelenethatár-javaslatok értelmezése, a történet összefoglalása és a beszélők eldöntése ember vagy agent feladata.
+- A `context.edit` egy vagy több adat, törlés vagy sorozatszótár átvétele során a projekt és a kontextus verzióját is emeli. A `context.history` a változásokat, a `context.get` az aktuális állapotot adja. Az eredet, a forrás, a bizonyíték és az érvényességi tartomány külön mezők.
+- A csomag minden egységéhez tartozik egy `context_ids` lista. A hivatkozott rekordok a `context.records` tömbben egyszer szerepelnek. Az alkalmazott verzió a fordításban megmarad. Egy korábbi fordítás akkor kontextuselavult, ha verziója kisebb a saját `required_version` értékénél. Az `entry.list` külön jelzi a forrás, az időzítés és a kontextus elavulását.
+- `batch.prepare` esetén az `entry_ids` megadása célzott összevetést kér. A `proposal` mód a védett helyekre is csak javaslatot fogad. A `batch.submit` a kész egységenként egy javaslatot rögzít. A `proposal.decide` elfogadáskor a jelenlegi egységet újra ellenőrzi és kézzel átnézett, védett szöveget ment. Elvetéskor a korábbi szöveg és állapot marad. Az agent címkéje nem jogosultság.
+- Új hibakódok például `invalid_context`, `context_not_found`, `selection_too_large`, `proposal_not_found`, `proposal_stale`, `manual_edit_protected`. Régi csomagnál az új előkészítéshez előbb az aktuális adatot és revíziót kell lekérni.
 - Agentaktivitás: job/agent/fázis/csomag és szerver által mért frissesség; nem emeli a tartalmi revíziót. Elavult jelzés nem befejezés.
 - Munkavezérlés: `pause_requested` külön a visszaigazolt `paused` állapottól. Külső agentet a helyi alkalmazás nem tud tetszőlegesen azonnal leállítani.
 
-Az M2 műveletek és kérésalakok az [agentes munkafolyamatban](agent-tool-workflow.md) szerepelnek. A GUI M7a/M7b feladata. Az alkalmazás szerkezetet és horgonyokat ellenőriz; a fordítás jelentésének és szövegkörnyezetének helyességét az agent/ember vizsgálja.
+A [kérésminták és a döntési folyamat](agent-tool-workflow.md#context-and-proposals) mindkét adapterre érvényesek. A jelentést, megszólítást és időbeli illeszkedést az agent és az olvasó értékeli.
 
 A régi `translator.py` csoportosítása és HTML-kezelése regressziós kiindulópont. A karakterarányos visszaosztás heurisztika, nem bizonyítja, hogy a fordítás megfelelő jelentésrésze a megfelelő időablakba került. A csomag visszaillesztése nem pótolhat hiányt csendes üres/szövegismétlő paddinggel vagy pozíciós eltolással; bizonytalan eredményt javítandóként kell kezelni. Az M1 source/original roundtrip csak a tárolási/exportálási hűséget igazolja, még nem a lefordított szöveg időbeli és szemantikai illesztését.
 
@@ -115,4 +119,4 @@ A régi `translator.py` csoportosítása és HTML-kezelése regressziós kiindul
 python -S -m unittest discover -s tests/tool -q
 ```
 
-Az M0/M1 roundtrip eredménye az [M0/M1 pilotjelentésben](m0-m1-pilot.md), az aktuális csoportos fordítás próbája az [M2 pilotjelentésben](m2-agent-pilot.md) szerepel. A következő fő lépés M7a: kétoszlopos GUI a már közös szerkesztési és munkajelzési szolgáltatások fölött. OAuth és tartós történetkontextus nem része az M2-nek.
+Az [M0/M1](m0-m1-pilot.md), [M2](m2-agent-pilot.md) és [M3/M7b](m3-m7b-pilot.md) próbák a különböző ellenőrzési szinteket dokumentálják. Joe személyes M7b elfogadása és az M4 teljes pilot külön lépés.

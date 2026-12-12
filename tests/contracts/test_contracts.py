@@ -53,6 +53,34 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(reopened["target"]["state"], "draft")
             validator("Entry").validate(reopened)
 
+    def test_context_operations_and_comparison_batch(self):
+        location = ROOT / ".local" / "contract-tests"
+        location.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=location) as directory:
+            path = Path(directory)
+            source = path / "source.srt"
+            source.write_text("1\n00:00:01,001 --> 00:00:02,777\nHello!\n\n"
+                              "2\n00:00:05,000 --> 00:00:06,000\nBye!\n", encoding="utf-8")
+            service = ProjectService(path / "workspace")
+            pid = service.import_project(source)["project"]["project_id"]
+            cursor = service.analyze_context(pid, 1)["next_cursor"]
+            validator("OperationRequest").validate({"operation": "context.analyze",
+                                                     "arguments": {"project_id": pid, "cursor": cursor}})
+            context = {"project_id": pid, "expected_project_revision": 1,
+                       "record": {"kind": "name", "scope": "scene", "start": 1, "end": 1, "key": "Hello",
+                                  "value": "Szia", "origin": "human", "source": "Editorial decision"}}
+            validator("OperationRequest").validate({"operation": "context.edit", "arguments": context})
+            service.edit_context(context)
+            entry = service.list_entries(pid)["items"][0]
+            args = {"project_id": pid, "entry_ids": [entry["entry_id"]], "expected_project_revision": 2}
+            validator("OperationRequest").validate({"operation": "batch.prepare", "arguments": args})
+            batch = service.prepare_batch(args)["batch"]
+            validator("Batch").validate(batch)
+            decision = {"project_id": pid, "expected_project_revision": 3,
+                        "decision": "accept", "proposal_id": "proposal_1234"}
+            validator("OperationRequest").validate({"operation": "proposal.decide", "arguments": decision})
+            self.assertFalse(validator("ContextRecord").is_valid({**context["record"], "start": 0}))
+
 
 if __name__ == "__main__":
     unittest.main()

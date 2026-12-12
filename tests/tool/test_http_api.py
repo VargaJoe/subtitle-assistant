@@ -111,6 +111,37 @@ class HttpApiTests(unittest.TestCase):
             self.assertIn("batch.prepare", result["data"]["operations"])
             self.assertIn("entry.restore", result["data"]["operations"])
 
+    def test_context_queue_and_proposal_survive_server_restart(self):
+        project = self.import_project()["data"]["project"]
+        pid = project["project_id"]
+
+        def call(operation, **kw):
+            result = api_request(self.workspace, operation, kw)
+            self.assertTrue(result["ok"], result)
+            return result["data"]
+
+        eid = call("context.analyze", project_id=pid)["items"][0]["entries"][0]["entry_id"]
+        request = dict(project_id=pid, expected_project_revision=1, request_id=str(uuid.uuid4()),
+                       record=dict(kind="tone", scope="scene", start=1, end=1, key="Üdvözlés",
+                                   value="formális", origin="observation", source="1", evidence_ids=[eid]))
+        call("context.edit", **request)
+        batch = call("batch.prepare", project_id=pid, expected_project_revision=2, entry_ids=[eid])["batch"]
+        self.assertEqual(batch["context"]["records"][0]["value"], "formális")
+        result = call("batch.submit", batch_id=batch["batch_id"], context_revision=1,
+                      source_sha256=batch["source_sha256"], expected_project_revision=2,
+                      translations=[{"unit_id": batch["units"][0]["unit_id"], "entries": [
+                          dict(entry_id=eid, text="Jó napot!", state="draft", review_state="unchecked")]}])
+        self.assertTrue(stop_api(self.workspace)["ok"])
+        self.process.communicate(timeout=5)
+        self.start_server()
+        self.assertTrue(call("context.edit", **request)["replayed"])
+        proposal = call("context.get", project_id=pid)["proposals"][0]
+        self.assertEqual(proposal["proposal_id"], result["proposal_ids"][0])
+        self.assertIsNone(call("entry.list", project_id=pid)["items"][0]["target"])
+        call("proposal.decide", project_id=pid, expected_project_revision=3,
+             proposal_id=proposal["proposal_id"], decision="accept")
+        self.assertEqual(call("entry.list", project_id=pid)["items"][0]["target"]["text"], "Jó napot!")
+
     def test_authentication_rejects_reads_writes_and_shutdown(self):
         for path, payload in (("/api/v1/capabilities", None),
                               ("/api/v1/operations", {"operation": "project.list", "arguments": {}}),

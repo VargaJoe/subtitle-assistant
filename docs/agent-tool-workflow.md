@@ -1,4 +1,4 @@
-# Agent tool workflow — API 1.1, workspace schema 2
+# Agent tool workflow — API 1.2, workspace schema 3
 
 The external agent supplies translations using its own model. The shared service
 stores and validates them; neither CLI nor HTTP starts a translation provider.
@@ -59,7 +59,7 @@ Full-cue styles, partial emphasis, speaker and accessibility markers are checked
 partial emphasis and semantic placement still need linguistic review.
 
 A successful submission is atomic and advances the project revision. Missing,
-duplicate, unknown or protected IDs reject the whole batch. No source-text
+duplicate, unknown or non-writable IDs reject the whole batch. No source-text
 fallback or positional padding is used. Repeating the exact UUID/payload returns
 its saved result. Fetch a prepared batch with `batch get --batch <id>`.
 
@@ -76,6 +76,87 @@ and exact cue index/start/stop mapping after display wrapping. `source` exports 
 working source; `original` exports the archived original bytes. Outputs never
 overwrite existing files or the imported source. Manual source/timing edits are
 the only operations allowed to change working anchors.
+
+## Context and proposals
+
+Run the same CLI prefix with `--workspace $work --json` on each command.
+
+| CLI | HTTP operation | Result |
+|---|---|---|
+| `context get --project <id>` | `context.get` | Candidate, saved records, scene suggestions, affected ordinals and unresolved proposals |
+| `context analyze --project <id> --limit 50` | `context.analyze` | Complete units in source order, including original and working cue times, regardless of translation state |
+| `context history --project <id>` | `context.history` | Ordered version deltas and affected ordinals. A null record means deletion |
+| `context edit --request edit.json` | `context.edit` | New project and context revisions, record IDs and affected ordinals |
+| `proposal decide --request decision.json` | `proposal.decide` | A decision on one complete proposed unit |
+
+Use the returned `next_cursor` as `--cursor` for analysis and history. Analysis
+pages count units. Restart analysis on `invalid_cursor` after source edits.
+Read through the end before synthesizing a story. Keep scene summaries with
+their ranges. The tool suggests boundaries using original gaps, textual cues
+and local vocabulary shifts. People or agents supply the actual summaries.
+
+```json
+{
+  "request_id":"<uuid>", "project_id":"<id>", "actor":"Cody",
+  "expected_project_revision":2,
+  "record":{"scope":"scene","kind":"address","key":"Doctor and friend",
+    "value":"tegezés","start":1,"end":2,"speaker":"unknown","addressee":"unknown",
+    "source":"Dialogue in the opening scene","origin":"inference","evidence_ids":["<cue_id>"]}
+}
+```
+
+An edit supplies exactly one of `record`, `records` (1–100 atomic upserts),
+`delete_id` or `inherit_from` (another project ID). Omit the record ID to
+create. Update with its `id` and the complete writable fields defined in
+[`ContextRecord`](schemas/tool-v1.schema.json). The server owns version,
+actor, affected ordinals, inheritance and review metadata. Keep the original
+request UUID when checking a receipt. A correction can restore old values as
+a new revision. History retains prior decisions.
+
+- Use `series`, `film`, `episode` or `scene` scope. Scene scope requires
+  1-based inclusive physical ordinals `start` and `end`. Saved `scene`
+  boundaries must enclose complete units and cannot overlap. Send adjacent
+  boundary changes together in `records`. Narrow facts such as a speaker
+  label can reference a single cue. Impact expands to the entire unit.
+- Supply `key`, `value`, `kind`, `scope`, `source` and `origin` on each record.
+  Use `identity` for the corrected title/year/season/episode and identification
+  details. The filename candidate is an inference. Other kinds include
+  `story`, `genre`, `tone`, `character`, `relationship`, `address`, `speaker`,
+  `scene`, `question`, `name`, `nickname`, `term`. Distinguish `metadata`,
+  `observation`, `inference` and `human` origins. Cite a URL, editorial reference
+  or source location, optionally with `evidence_ids`. Keep uncertain identities
+  unknown. Changing referenced evidence flags the dependent record for review.
+- For a glossary item set `key` to the source spelling, `aliases` to alternative
+  source forms, `value` to the approved wording and `forms` to acceptable target
+  forms. Both lists are optional. A scene exception overrides the matching
+  general key. Explicit inheritance copies new, current series names, nicknames
+  and terms for the same language pair into an independent snapshot. It retains
+  the parent project, record and version. Later parent edits do not propagate.
+- Match each unit's `context_ids` to the deduplicated `batch.context.records`.
+  Use the supplied context revision, including when a record has an older
+  individual version. Treat `needs_review` and inferred assertions cautiously.
+  `glossary_review` is a reader check for possible divergence, including
+  unlisted inflections. It does not assert a mistranslation.
+
+For targeted work add `"entry_ids":["<cue_id>"]` to the normal prepare request.
+All selected units must fit the source budget. The GUI can queue this itself.
+Fetch the job's batch ID instead of preparing competing work. Check `mode`.
+In `proposal` mode writable slots take suggestions only, including for protected
+cues. Submit using the normal unit format. Inspect `proposal_ids` and
+`context.get.proposals`. Ordinary batches exclude pending comparisons and
+context-stale units. A null batch can still mean human review remains.
+
+An explicit owner decision uses the following shape.
+
+```json
+{"request_id":"<uuid>","project_id":"<id>","expected_project_revision":4,
+ "proposal_id":"<proposal_id>","decision":"reject","actor":"GUI"}
+```
+
+`accept` reviews and protects the whole unit. Protected replacement additionally
+requires explicit `confirm_protected:true`. A stale proposal can only be rejected.
+Reject preserves the target and any remaining review requirement. Unaffected
+proposals stay usable and record the context version actually supplied.
 
 ## Editing, history and supervision
 
@@ -149,12 +230,14 @@ the local token. A stopped API returns `api_not_running`/`api_unavailable`;
 direct CLI continues using the same persistent project. Do not mutate the
 connection file manually to recover a domain error.
 
-## Existing v1 workspace
+## Existing v1 or v2 workspace
 
-`doctor` reports `migration_required`. Read-only M1 source operations remain
-available. Run `workspace migrate --expected-version 1 --workspace $work --json`
-to add schema 2 with an exclusive `before-schema-v1.sqlite3` backup. Existing
-backups are never overwritten. New workspaces start at schema 2. Migration is an
+`doctor` reports `migration_required`. Read operations remain available for the
+existing schema. Stop older clients before migration. Use the actual version
+in `workspace migrate --expected-version 2 --workspace $work --json` (use 1 for v1).
+The exclusive `before-schema-v2.sqlite3` or `before-schema-v1.sqlite3` backup
+includes WAL content and is checked before schema changes. Existing backups
+are never overwritten. New workspaces start at schema 3. Migration is an
 administrative operation: it returns its durable schema state rather than a
 content-mutation receipt. An interrupted migration requires checking `doctor`
 and the reported backup before retrying; do not delete the backup automatically.

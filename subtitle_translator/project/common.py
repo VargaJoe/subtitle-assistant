@@ -1,4 +1,4 @@
-"""Model-free application operations used by the CLI and future API/GUI."""
+"""Model-free application operations shared by the CLI and API/GUI."""
 
 from datetime import datetime, timezone
 import hashlib
@@ -11,7 +11,7 @@ import uuid
 from .errors import ProjectError
 from .srt import MAX_INTEGER
 
-API_VERSION = "1.1"
+API_VERSION = "1.2"
 
 
 def _now():

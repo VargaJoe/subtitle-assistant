@@ -56,11 +56,16 @@ OPERATIONS = {
     "job.status": (ProjectService.job_status, False),
     "job.control": (ProjectService.control_job, True),
     "issue.list": (ProjectService.translation_issues, False),
+    "context.get": (ProjectService.get_context, False),
+    "context.analyze": (ProjectService.analyze_context, False),
+    "context.history": (ProjectService.context_history, False),
+    "context.edit": (ProjectService.edit_context, True),
+    "proposal.decide": (ProjectService.decide_proposal, True),
 }
 OPERATIONS["entry.restore"] = (ProjectService.restore_entry, True)
 
 MUTATIONS = {"project.import", "project.export", "batch.prepare", "batch.submit",
-             "entry.edit", "entry.restore", "job.activity", "job.control"}
+             "entry.edit", "entry.restore", "job.activity", "job.control", "context.edit", "proposal.decide"}
 
 
 def _success(data, request_id=None):

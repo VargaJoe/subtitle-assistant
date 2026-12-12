@@ -39,6 +39,17 @@ test("unrelated revision changes preserve draft and advance its base", () => {
   assert.equal(merged.conflict,null);
 });
 
+test("only affected context revisions invalidate review and protect typing across repeated edits", () => {
+  const stale={...cue(),required_version:2,stale_reasons:["context"]};
+  assert.equal(targetReadiness([stale,cue()],null,4).reviewedCount,1);
+  assert.ok(matchesEntry(stale,"review"));
+  const edited=changeField(newDraft(stale,4),"target_text","Megvársz?");
+  const updated=mergeDraft(edited,{...stale,required_version:3},5);
+  assert.ok(updated.conflict);
+  assert.equal(updated.values.target_text,"Megvársz?");
+  assert.throws(()=>changesFor(updated));
+});
+
 test("same-cue remote change preserves typing and requires explicit resolution", () => {
   const draft=changeField(newDraft(cue(),1),"target_text","A saját javításom.");
   const current={...cue(),source_text:"Come here.",source_revision:2,target:{...cue().target,text:"Gyere ide!"}};

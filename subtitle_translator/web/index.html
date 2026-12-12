@@ -30,14 +30,82 @@
           <section id="readiness-card" class="readiness-card checking" aria-label="Fordítás és export állapota" aria-live="polite"><div class="readiness-main"><strong id="readiness-title">A fordítás állapotának betöltése…</strong><p id="readiness-count"></p><p id="readiness-detail"></p></div><div class="readiness-actions"><button id="review-pending" class="button compact" hidden>Hiányzó és ellenőrizendő megmutatása</button><button id="retry-validation" class="button compact" hidden>Export újraellenőrzése</button></div></section>
           <section id="draft-export-notice" class="notice warning" aria-label="Legutóbbi munkaváltozat" hidden><div><strong>Munkaváltozat (DRAFT) · további ellenőrzés szükséges</strong><p id="draft-export-detail"></p></div><div class="notice-actions"><a id="draft-review-download" class="button compact" download>Ellenőrzési lista letöltése</a></div></section>
           <section class="activity-card" aria-label="Agent munkája"><div id="activity-icon" class="activity-icon" aria-hidden="true"><span></span><span></span><span></span></div><div class="activity-main"><div class="activity-heading"><strong id="agent-name">Nincs aktív agent</strong><span id="job-state" class="badge">Várakozik</span></div><p id="job-detail">A felirat kézzel is szerkeszthető.</p><div class="progress-track" role="progressbar" id="job-progress" aria-label="Átnézett fordítások" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div></div><div class="activity-count"><strong id="progress-count">0 / 0</strong><span id="heartbeat">Még nincs munkajelzés</span></div><div class="job-actions"><button id="job-pause" class="button compact">Szünet kérése</button><button id="job-resume" class="button compact" hidden>Folytatás</button><button id="job-cancel" class="text-button danger">Beküldés leállítása</button></div></section>
-          <div class="subtitle-panel">
-            <div class="list-toolbar"><div class="search-field"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Keresés a forrásban és a fordításban" aria-label="Keresés a feliratban" autocomplete="off"><kbd>Ctrl K</kbd></div><select id="filter" aria-label="Bejegyzések szűrése"><option value="all">Minden bejegyzés</option><option value="pending">Hiányzó / ellenőrizendő</option><option value="review">Ellenőrizendő fordítás</option><option value="missing">Fordítás nélkül</option><option value="protected">Kézi védelemmel</option></select><span id="visible-count" class="visible-count"></span></div>
+          <section id="context" aria-label="Kontextus és felülvizsgálat" hidden>
+            <nav class="context-nav" aria-label="Fordítási segédletek">
+              <button data-panel="records">Kontextus és glosszárium <span id="record-count"></span></button>
+              <button data-panel="scenes">Jelenetek</button>
+              <button data-panel="questions">Kérdések <span id="question-count"></span></button>
+              <button data-panel="issues">Problémák <span id="issue-count"></span></button>
+              <button data-panel="proposals">Javaslatok <span id="proposal-count"></span></button>
+            </nav>
+            <div class="context-panel" id="context-panel" hidden>
+              <div class="context-tools">
+                <h2 id="context-title"></h2>
+                <select id="context-filter" aria-label="Kontextus szűrése"><option value="">Minden típus</option></select>
+                <button class="button compact" id="context-inherit">Sorozatszótár átvétele</button>
+                <button class="button compact primary" id="context-new">＋ Új adat</button>
+                <button class="icon-button" id="context-close" aria-label="Panel bezárása">×</button>
+              </div>
+              <div id="context-list" tabindex="0" aria-labelledby="context-title"></div>
+            </div>
+            <form id="context-form" class="context-panel" hidden>
+              <fieldset id="context-fields">
+                <legend id="context-heading"></legend>
+                <div id="context-record">
+                  <div class="context-grid">
+                    <label>Típus<select id="record-kind"></select></label>
+                    <label>Hatókör<select id="record-scope"></select></label>
+                    <label id="record-first">Első bejegyzés<input id="record-start" type="number" min="1" required></label>
+                    <label id="record-last">Utolsó bejegyzés<input id="record-end" type="number" min="1" required></label>
+                  </div>
+                  <p id="record-hint"></p>
+                  <div class="context-grid">
+                    <label><span id="key-label">Téma</span><input id="record-key" maxlength="160" required></label>
+                    <label><span id="value-label">Leírás</span><textarea rows="2" id="record-value" maxlength="4000" required></textarea></label>
+                    <label>Állítás eredete<select id="record-origin"></select></label>
+                    <label>Forráshivatkozás<input id="record-source" maxlength="1000" required placeholder="Pl. párbeszéd, #12–15"></label>
+                    <label>Beszélő (ha ismert)<input id="record-speaker" maxlength="160"></label>
+                    <label>Címzett (ha ismert)<input id="record-addressee" maxlength="160"></label>
+                    <label>Más nevek (soronként)<textarea rows="2" id="record-aliases"></textarea></label>
+                    <label>Elfogadott alakok (soronként)<textarea rows="2" id="record-forms"></textarea></label>
+                    <label>Bizonyítékok sorszámai<input id="record-evidence" placeholder="Pl. 12, 13, 17" pattern="[0-9, ]*"></label>
+                  </div>
+                </div>
+                <div id="inherit-fields" hidden>
+                  <p>A kiválasztott projekt sorozatszintű glosszáriumának másolatát kapod. A későbbi változások külön maradnak.</p>
+                  <label>Forrásprojekt<select id="inherit-project" required></select></label>
+                </div>
+                <p id="context-conflict" class="form-error" role="alert" hidden></p>
+                <div class="context-tools">
+                  <button type="button" class="text-button danger" id="context-delete">Adat törlése</button>
+                  <button type="button" class="button compact" id="context-cancel">Mégse</button>
+                  <button type="button" class="button compact" id="context-reload" hidden>Friss változat betöltése</button>
+                  <button type="submit" class="button compact primary" id="context-save">Kontextus mentése</button>
+                </div>
+              </fieldset>
+            </form>
+          </section>
+          <div class="subtitle-panel" id="subtitle-panel">
+            <div id="impact-bar" hidden>
+              <div><strong id="impact-title"></strong><div id="impact-links" role="group" aria-label="Ugrás az érintett bejegyzésekhez"></div><p id="impact-hint"></p></div>
+              <button class="button compact primary" id="impact-prepare">Célzott újrafordítás előkészítése</button>
+              <button class="text-button" id="impact-clear">Minden sor</button>
+            </div>
+            <div class="list-toolbar"><div class="search-field"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Keresés a forrásban és a fordításban" aria-label="Keresés a feliratban" autocomplete="off"><kbd>Ctrl K</kbd></div><select id="filter" aria-label="Bejegyzések szűrése"><option value="all">Minden bejegyzés</option><option value="affected" id="affected-option" disabled>Érintett bejegyzések</option><option value="stale">Elavult fordítás</option><option value="pending">Hiányzó / ellenőrizendő</option><option value="review">Ellenőrizendő fordítás</option><option value="missing">Fordítás nélkül</option><option value="protected">Kézi védelemmel</option></select><span id="visible-count" class="visible-count"></span></div>
             <div class="cue-head" aria-hidden="true"><span>BEJEGYZÉS / IDŐZÍTÉS</span><span id="source-column">FORRÁS · EN</span><span id="target-column">FORDÍTÁS · HU</span><span>ÁLLAPOT</span></div>
             <div id="cue-list" class="cue-list" role="listbox" aria-label="Összerendelt forrás- és célbejegyzések" tabindex="0"></div>
             <p id="no-matches" class="no-matches" hidden>Nincs a szűrésnek megfelelő bejegyzés.</p>
+            <div class="selection-tools" id="selection-tools" hidden>
+              <strong id="selected-number"></strong>
+              <button class="text-button" id="edit-source">Forrás szerkesztése</button>
+              <button class="text-button" id="edit-target">Fordítás szerkesztése</button>
+              <button class="text-button" id="show-scene">Jelenet megnyitása</button>
+              <button class="text-button" id="target-one">Célzott újrafordítás</button>
+            </div>
           </div>
           <section id="editor" class="editor" aria-label="Kijelölt bejegyzés szerkesztése" hidden>
             <div class="editor-heading"><div><strong id="editor-title">Bejegyzés</strong><span id="save-status" class="save-status">Mentve</span></div><div class="editor-navigation"><button id="previous-entry" class="icon-button" aria-label="Előző bejegyzés">←</button><button id="next-entry" class="icon-button" aria-label="Következő bejegyzés">→</button><span class="vertical-divider"></span><button id="history-open" class="text-button">Előzmények</button></div></div>
+            <p id="translation-status"></p>
             <section id="conflict-panel" class="conflict-panel" aria-label="Párhuzamos módosítás" hidden><div><strong>Közben új változat érkezett ehhez a bejegyzéshez.</strong><p>A saját javításod megmaradt. A friss változat: <span id="remote-summary"></span></p></div><div class="notice-actions"><button id="conflict-load" class="button compact">Friss változat betöltése</button><button id="conflict-keep" class="button compact">Javításaim megtartása</button></div><small>Az utóbbi csak az általad módosított mezőket tartja meg; a többi friss adatot átveszi.</small></section>
             <div class="timing-row"><label>Kezdés<input id="start-time" type="text" inputmode="decimal" placeholder="00:00:00,000" spellcheck="false"></label><span class="timing-arrow" aria-hidden="true">→</span><label>Vége<input id="end-time" type="text" inputmode="decimal" placeholder="00:00:00,000" spellcheck="false"></label><span id="duration" class="duration"></span><span id="reading-speed" class="reading-speed"></span></div>
             <div class="editor-columns"><label><span>Forrásszöveg <small id="source-language-label">EN</small></span><textarea id="source-editor" rows="3" spellcheck="false" aria-describedby="source-help"></textarea><small id="source-help">Javítás után a fordítást újra ellenőrizni kell.</small></label><label><span>Fordítás <small id="target-language-label">HU</small></span><textarea id="target-editor" rows="3" spellcheck="true" lang="hu" placeholder="Itt jelenik meg a fordítás. Kézzel is megadhatod."></textarea><small>A sortörés egy bejegyzésen belül szabadon javítható.</small></label></div>
@@ -53,14 +121,15 @@
   <dialog id="draft-export-dialog" class="help-dialog" aria-labelledby="draft-confirm-title" aria-describedby="draft-confirm-count draft-confirm-markers draft-confirm-report"><form method="dialog"><div class="dialog-heading"><div><p class="eyebrow">MUNKAVÁLTOZAT · DRAFT</p><h2 id="draft-confirm-title">Jelölt munkaváltozat letöltése</h2></div><button type="submit" class="icon-button" value="cancel" aria-label="Letöltés megszakítása">×</button></div><p id="draft-confirm-count"></p><p id="draft-confirm-issue" hidden></p><p id="draft-confirm-markers">Ez még nem végleges fordítás. Az érintett feliratokban az [ELLENŐRIZENDŐ], [ELAVULT FORDÍTÁS] vagy [NINCS FORDÍTÁS] jelölés fog megjelenni. A letöltés nem jelöli átnézettnek a bejegyzéseket.</p><p id="draft-confirm-report">Az SRT mellé külön letölthető ellenőrzési lista készül a javítandó bejegyzésekről. A munkaváltozat és a lista a munkatérben is megmarad.</p><div class="dialog-actions"><button type="submit" class="button" value="cancel" autofocus>Mégse</button><button type="submit" class="button primary" value="download">DRAFT letöltése</button></div></form></dialog>
   <dialog id="help-dialog" class="help-dialog">
     <div class="dialog-heading"><h2>A te javításod marad az első.</h2><button class="icon-button" data-close="help-dialog" aria-label="Súgó bezárása">×</button></div>
-    <p>A forrás és a fordítás ugyanahhoz az időzített bejegyzéshez tartozik. Jelölj ki egy sort, majd alul javítsd a szöveget vagy a kezdő és záró időpontot.</p>
+    <p>Kattints a forrásra vagy a fordításra a megfelelő mező szerkesztéséhez. A sorszámra kattintva csak kijelölöd a sort. A szerkesztőben az időzítést is javíthatod.</p>
+    <p>A <strong>Kontextus és glosszárium</strong> alatt módosíthatod például a megszólítást vagy egy név írását. Mentés után nézd át az érintett sorokat. A célzott újrafordítás teljes fordítási egységeket készít elő egy külső agentnek. Az eredményt a <strong>Javaslatok</strong> alatt vetheted össze a mentett szöveggel. A védett fordítás cseréjéhez külön megerősítés kell.</p>
     <p>A kézi fordítás alapból védett. A forrás vagy az időzítés módosítása után a régi fordítás ellenőrizendő. Ha közben az agent is ugyanazt a bejegyzést módosítja, a felület megőrzi a mentetlen szövegedet és választást kér.</p>
     <p>A <strong>szünetkérés</strong> az agent következő visszajelzésénél lép életbe. A <strong>beküldés leállítása</strong> azonnal visszavonja a folyamatban lévő csomagot. A lejárt munkajelzés nem jelenti azt, hogy az agent még dolgozik.</p>
     <p>Az agent neve (például Cody) a küldő által megadott címke, nem igazolt személyazonosság. A helyi hozzáférés ettől külön működik. Az agent munkafázisának vége még nem jelenti azt, hogy minden fordítás átnézett és véglegesen exportálható.</p>
     <p>A mentett részmunka, az eredeti forrás, a fordítás, az előzmények és a munka állapota bezárás vagy újratöltés után is megmarad ugyanebben a munkatérben. A mentéshez nem kell átnézettnek jelölnöd a fordítást. A még nem mentett javítás csak a megnyitott oldalon él: bezárás, újratöltés vagy letöltés előtt mentsd, vagy vesd el.</p>
     <p>A <strong>Fordítás letöltése</strong> a teljesen átnézett és sikeresen ellenőrzött fordítást adja. A <strong>Munkaváltozat letöltése</strong> külön megerősítéssel félkész DRAFT SRT-t készít: a hiányzó fordítás helyére forrásszöveg kerül, az érintett bejegyzéseken ellenőrzési jelölések jelennek meg. Külön ellenőrzési lista is letölthető. A letöltés megőrzi a bejegyzések átnézettségi állapotát.</p>
     <dl class="shortcuts"><dt>Ctrl + Enter</dt><dd>Kijelölt javítás mentése</dd><dt>Ctrl + K</dt><dd>Keresés</dd><dt>Alt + ↑ / ↓</dt><dd>Előző / következő bejegyzés</dd></dl>
-    <p class="help-footnote">A fordítást külső agent készíti a saját modelljével. Tartós történetkontextus és szolgáltatói bejelentkezés a későbbi lépésekben érkezik.</p>
+    <p class="help-footnote">A fordítást külső agent készíti a saját modelljével. A felület nem indít agentet.</p>
   </dialog>
 </body>
 </html>
