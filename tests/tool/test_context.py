@@ -205,7 +205,8 @@ class ContextTest(unittest.TestCase):
         s.edit_entry(edit)
         batch = self.prepare()
         with closing(sqlite3.connect(s.store.database)) as con, con:
-            for table in ("proposals", "context_changes", "context_impacts"):
+            con.execute("DROP VIEW hidden_projects")
+            for table in ("placements", "library_nodes", "library", "proposals", "context_changes", "context_impacts"):
                 con.execute(f"DROP TABLE {table}")
             con.execute("PRAGMA user_version=2")
         self.assertTrue(s.doctor()["migration_required"])
@@ -269,7 +270,8 @@ class ContextTest(unittest.TestCase):
     def test_non_destructive_v2_backup_conflict_and_atomic_context_errors(self):
         s = self.service
         with closing(sqlite3.connect(s.store.database)) as con, con:
-            for table in ("proposals", "context_changes", "context_impacts"):
+            con.execute("DROP VIEW hidden_projects")
+            for table in ("placements", "library_nodes", "library", "proposals", "context_changes", "context_impacts"):
                 con.execute(f"DROP TABLE {table}")
             con.execute("PRAGMA user_version=2")
         backup = s.store.root / "before-schema-v2.sqlite3"

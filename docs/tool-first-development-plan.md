@@ -1,5 +1,7 @@
 # Subtitle Assistant — eszközközpontú fejlesztési terv
 
+2026-12-13. Az M3 és M7b után a [projektkönyvtár](project-library.hu.md) támogatja a meglévő projektek szerkesztését, filmgyűjtemények és évadok kezelését, az élő közös kontextust és a sorrendben végzett agentes fordítást. Az [1.3-as szerződés](tool-v1-contract.md) a 4-es munkatérsémát használja. Az új funkciók valódi sorozatfeliratokkal végzett próbája külön lépés.
+
 Dátum: 2026-11-16; implementációs állapot frissítve: 2026-11-18. M0/M1 mag és M2 agentes szolgáltatások elkészültek, az M7a korai GUI működő előzetese elérhető. A roundtrip eredmény az [M0/M1 pilotjelentésben](m0-m1-pilot.md), az első fordítási elfogadási állapot az [M2 pilotjelentésben](m2-agent-pilot.md), a futtatható parancsok az [agentes munkafolyamatban](agent-tool-workflow.md) találhatók. A [GUI-preview](gui-preview.md) és a teljes FBI első munkaváltozat használati elfogadása folyamatban; az M7a kilépési feltételei és a későbbi mérföldkövek még nyitottak.
 
 ## 1. Cél és rögzített prioritások

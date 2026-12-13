@@ -3,8 +3,8 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "Subtitle Assistant local agent API",
-    "version": "1.2",
-    "description": "Model-free local transport over the shared project service (storage schema 3). Start with the CLI api serve command and read the actual endpoint/token from the workspace api-connection.json. The token is a local workspace credential; agent/actor labels are attribution data. No model SDK, OAuth or remote server is involved."
+    "version": "1.3",
+    "description": "Model-free local transport over the shared project service (storage schema 4). Start with the CLI api serve command and read the actual endpoint/token from the workspace api-connection.json. The token is a local workspace credential; agent/actor labels are attribution data. No model SDK, OAuth or remote server is involved."
   },
   "servers": [
     {
@@ -144,7 +144,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operation-specific data in the shared envelope. See Batch/BatchPrepareResult/BatchSubmitResult, Entry/EntryChangeResult, JobStatus and Capabilities definitions; other operations expose their service result object.",
+            "description": "Operation-specific data in the shared envelope. See Library/LibraryEditResult, Batch/BatchPrepareResult/BatchSubmitResult, Entry/EntryChangeResult, JobStatus and Capabilities definitions; other operations expose their service result object.",
             "content": {
               "application/json": {
                 "schema": {
@@ -264,6 +264,12 @@
       },
       "JobStatus": {
         "$ref": "tool-v1.schema.json#/$defs/JobStatus"
+      },
+      "Library": {
+        "$ref": "tool-v1.schema.json#/$defs/Library"
+      },
+      "LibraryEditResult": {
+        "$ref": "tool-v1.schema.json#/$defs/LibraryEditResult"
       }
     }
   }

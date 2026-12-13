@@ -9,9 +9,10 @@ from .common import (API_VERSION, _now, _json, _hash, _request_id, _page, _path,
                      _read_source, _receipt, _project, _diagnostics, _atomic_create)
 from .translation import TranslationOperations, _entries, _final, _stale_reasons
 from .context import ContextOperations
+from .library import LibraryOperations
 
 
-class ProjectService(ContextOperations, TranslationOperations):
+class ProjectService(LibraryOperations, ContextOperations, TranslationOperations):
     def __init__(self, workspace):
         self.store = WorkspaceStore(workspace)
 
@@ -26,10 +27,12 @@ class ProjectService(ContextOperations, TranslationOperations):
                            "project.export", "request.receipt", "workspace.migrate", "batch.prepare",
                            "batch.get", "batch.submit", "entry.edit", "entry.history", "job.activity",
                            "entry.restore", "job.status", "job.control", "issue.list",
-                           "context.get", "context.edit", "context.analyze", "context.history", "proposal.decide"],
+                           "context.get", "context.edit", "context.analyze", "context.history", "proposal.decide",
+                           "library.get", "library.edit"],
             "export_variants": ["source", "original", "target", "draft"],
             "features": {"http_api": True, "translation": "external_agent", "editing": True,
-                         "oauth": False, "gui": True, "story_context": True, "proposals": True},
+                         "oauth": False, "gui": True, "story_context": True, "proposals": True,
+                         "project_library": True, "translation_queue": True},
         }
 
     def doctor(self):
@@ -90,6 +93,9 @@ class ProjectService(ContextOperations, TranslationOperations):
             connection.executemany("INSERT INTO diagnostics VALUES (?, ?, ?, ?, ?, ?)", [
                 (project_id, d.code, d.severity, d.block, d.line, d.message) for d in parsed.diagnostics
             ])
+            connection.execute("""INSERT INTO placements(project_id, position)
+                                  SELECT ?, COALESCE(MAX(position), 0)+1 FROM placements WHERE node_id IS NULL""",
+                               (project_id,))
             result = {"project": _project(connection, project_id), "inspection": parsed.report(),
                       "warnings": [d.to_dict() for d in parsed.diagnostics[:100]]}
             connection.execute("INSERT INTO requests VALUES (?, ?, ?, 'completed', ?, ?)",
@@ -118,10 +124,13 @@ class ProjectService(ContextOperations, TranslationOperations):
         if not self.store.database.exists():
             return {"items": [], "next_cursor": None, "total": 0}
         with self.store.connect() as connection:
-            total = connection.execute("SELECT count(*) FROM projects").fetchone()[0]
-            ids = connection.execute("SELECT project_id FROM projects ORDER BY created_at, project_id LIMIT ? OFFSET ?",
+            connection.execute("BEGIN")
+            current = connection.execute("PRAGMA user_version").fetchone()[0] >= 4
+            visible = "WHERE project_id NOT IN (SELECT project_id FROM hidden_projects)" if current else ""
+            total = connection.execute(f"SELECT count(*) FROM projects {visible}").fetchone()[0]
+            ids = connection.execute(f"SELECT project_id FROM projects {visible} ORDER BY created_at, project_id LIMIT ? OFFSET ?",
                                      (limit, offset)).fetchall()
-            return {"items": [_project(connection, row[0]) for row in ids], "total": total,
+            return {"items": [_project(connection, row[0], include_deleted=True) for row in ids], "total": total,
                     "next_cursor": str(offset + len(ids)) if offset + len(ids) < total else None}
 
     def list_entries(self, project_id, limit=50, cursor=None):

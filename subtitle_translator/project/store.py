@@ -6,7 +6,7 @@ import sqlite3
 
 from .errors import ProjectError
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 APPLICATION_ID = 0x53554241
 
 SCHEMA = (
@@ -76,6 +76,31 @@ CONTEXT_SCHEMA = (
 )
 
 
+LIBRARY_SCHEMA = (
+    """CREATE TABLE library (
+        id INTEGER PRIMARY KEY CHECK(id=1), revision INTEGER NOT NULL, queue_json TEXT NOT NULL)""",
+    "INSERT INTO library VALUES (1, 0, '{}')",
+    """CREATE TABLE library_nodes (
+        id TEXT PRIMARY KEY, parent_id TEXT REFERENCES library_nodes(id),
+        kind TEXT NOT NULL, name TEXT NOT NULL, number INTEGER,
+        position INTEGER NOT NULL, trashed INTEGER NOT NULL DEFAULT 0,
+        records_json TEXT NOT NULL DEFAULT '[]')""",
+    "CREATE INDEX library_children ON library_nodes(parent_id, position)",
+    """CREATE TABLE placements (
+        project_id TEXT PRIMARY KEY REFERENCES projects(project_id),
+        node_id TEXT REFERENCES library_nodes(id), position INTEGER NOT NULL,
+        trashed INTEGER NOT NULL DEFAULT 0)""",
+    "CREATE INDEX library_files ON placements(node_id, position)",
+    """INSERT INTO placements(project_id, position)
+       SELECT project_id, row_number() OVER (ORDER BY created_at, project_id) FROM projects""",
+    """CREATE VIEW hidden_projects AS
+       WITH RECURSIVE hidden(id) AS (
+           SELECT id FROM library_nodes WHERE trashed=1
+           UNION SELECT n.id FROM library_nodes n JOIN hidden h ON n.parent_id=h.id)
+       SELECT project_id FROM placements WHERE trashed=1 OR node_id IN hidden""",
+)
+
+
 class WorkspaceStore:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
@@ -107,7 +132,7 @@ class WorkspaceStore:
                         raise ProjectError("invalid_workspace", "Refusing to initialize a database containing unrelated tables")
                     for statement in SCHEMA:
                         connection.execute(statement)
-                    for statement in TRANSLATION_SCHEMA + CONTEXT_SCHEMA:
+                    for statement in TRANSLATION_SCHEMA + CONTEXT_SCHEMA + LIBRARY_SCHEMA:
                         connection.execute(statement)
                     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
                     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -115,7 +140,7 @@ class WorkspaceStore:
                 connection.commit()
             if app_id != APPLICATION_ID:
                 raise ProjectError("invalid_workspace", "Database is not a Subtitle Assistant workspace")
-            if version not in (1, 2, SCHEMA_VERSION):
+            if version not in (1, 2, 3, SCHEMA_VERSION):
                 raise ProjectError("workspace_version_unsupported", "Workspace schema needs a supported migration", {
                     "found_version": version, "supported_version": SCHEMA_VERSION,
                 })

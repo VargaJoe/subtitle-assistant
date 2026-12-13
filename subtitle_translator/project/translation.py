@@ -10,7 +10,8 @@ from .errors import ProjectError
 from .grouping import profiles, translation_units, validate_mapping
 from .story import context_for_batch, glossary_notes, load_records, invalidate_evidence, pending_comparisons
 from .srt import MAX_INTEGER, parse_source, render_source
-from .store import SCHEMA_VERSION, TRANSLATION_SCHEMA, CONTEXT_SCHEMA
+from .store import SCHEMA_VERSION, TRANSLATION_SCHEMA, CONTEXT_SCHEMA, LIBRARY_SCHEMA
+from .queue import queue_guard
 
 FINAL = {"translated", "intentionally_preserved"}
 REVIEWED = {"agent_reviewed", "human_reviewed"}
@@ -67,6 +68,23 @@ def _public_entry(entry):
         "original_start_ms", "original_end_ms", "required_version",
         "source_revision", "timing_revision", "target_text", "translation_state", "review_state", "protected",
     )}
+
+
+def _ordinary_unit(members, awaiting, revision):
+    return (not any(e["entry_id"] in awaiting or "context" in _stale_reasons(e, revision) for e in members)
+            and any(not _final(e, revision) and not e["protected"] for e in members))
+
+
+def ordinary_work_pending(connection, project_id):
+    """Use the same whole-unit eligibility rules for queue status and preparation."""
+    project = _project(connection, project_id)
+    entries = _entries(connection, project_id)
+    lookup = {e["entry_id"]: e for e in entries}
+    units = translation_units(project_id, [_public_entry(e) for e in entries])
+    awaiting = {e["entry_id"] for p in pending_comparisons(connection, project_id, units)
+                if p["state"] == "pending" for e in p["entries"]}
+    return any(_ordinary_unit([lookup[i] for i in u["entry_ids"]], awaiting, project["context_revision"])
+               for u in units)
 
 
 def _advance(connection, project_id):
@@ -188,7 +206,7 @@ class TranslationOperations:
         request_id = _request_id(request.get("request_id"))
         request["request_id"] = request_id
         fingerprint = _hash(_json(request).encode("utf-8"))
-        with self.store.connect(require_version=SCHEMA_VERSION) as connection, connection:
+        with self.store.connect(create=operation == "library.edit", require_version=SCHEMA_VERSION) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             prior = _receipt(connection, request_id, operation, fingerprint)
             if prior:
@@ -199,8 +217,8 @@ class TranslationOperations:
         return {**result, "request_id": request_id, "replayed": False}
 
     def migrate_workspace(self, expected_version=1):
-        if type(expected_version) is not int or expected_version not in (1, 2):
-            raise ProjectError("invalid_request", "Expected schema 1 or 2")
+        if type(expected_version) is not int or expected_version not in (1, 2, 3):
+            raise ProjectError("invalid_request", "Expected schema 1, 2 or 3")
         with self.store.connect() as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
@@ -224,7 +242,9 @@ class TranslationOperations:
             finally:
                 destination.close()
             additions = TRANSLATION_SCHEMA if version == 1 else ()
-            for statement in additions + CONTEXT_SCHEMA:
+            if version <= 2:
+                additions += CONTEXT_SCHEMA
+            for statement in additions + LIBRARY_SCHEMA:
                 connection.execute(statement)
             connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         return {"schema_version": SCHEMA_VERSION, "migrated": True, "backup": str(backup)}
@@ -236,6 +256,7 @@ class TranslationOperations:
             project = _project(connection, req["project_id"])
             _revision(project, req["expected_project_revision"])
             actor = _actor(req.get("actor", "agent"))
+            queue_guard(connection, project["project_id"])
             budget = req.get("max_chars", 6000)
             before, after = req.get("context_before", 2), req.get("context_after", 2)
             if isinstance(budget, bool) or not isinstance(budget, int) or not 100 <= budget <= 50000:
@@ -266,9 +287,7 @@ class TranslationOperations:
                 if targets:
                     if targets.isdisjoint(unit["entry_ids"]):
                         continue
-                elif (not awaiting.isdisjoint(unit["entry_ids"])
-                      or any("context" in _stale_reasons(e, project["context_revision"]) for e in members)
-                      or not any(not _final(e, project["context_revision"]) and not e["protected"] for e in members)):
+                elif not _ordinary_unit(members, awaiting, project["context_revision"]):
                     # Superseded context requires a comparison. Never silently replace it.
                     continue
                 errors = [error for profile in unit["formatting"] for error in profile["errors"]]
@@ -339,6 +358,7 @@ class TranslationOperations:
                 raise ProjectError("batch_not_found", "Batch does not exist")
             project = _project(connection, row["project_id"])
             _revision(project, req["expected_project_revision"])
+            queue_guard(connection, project["project_id"])
             if row["state"] != "prepared" or row["project_revision"] != project["revision"]:
                 raise ProjectError("batch_stale", "Batch must be prepared again")
             if (req["source_sha256"] != project["source_sha256"] or type(req["context_revision"]) is not int
@@ -529,6 +549,8 @@ class TranslationOperations:
             if job and job["state"] == "cancelled":
                 raise ProjectError("job_not_running", "Cancelled jobs need an explicit resume")
             state = job["state"] if job else "running"
+            if state == "failed" and phase != "failed":
+                queue_guard(connection, req["project_id"])
             if req.get("batch_id") is not None:
                 batch = connection.execute("SELECT project_id, state FROM batches WHERE batch_id=?", (req["batch_id"],)).fetchone()
                 if not batch or batch["project_id"] != req["project_id"] or batch["state"] != "prepared":

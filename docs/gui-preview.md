@@ -24,7 +24,11 @@ A munkatér útvonala az oldalsáv alján látszik. Az adatok ebben a könyvtár
 `workspace.sqlite3` adatbázisban maradnak; másik munkatér megnyitása másik
 projektlistát mutat. A böngésző URL-je önmagában nem indítja el a kiszolgálót.
 
-Korábbi munkatérben a **Munkatér frissítése** gombbal kérhető a 3-as séma.
+A [projektkönyvtárban](project-library.hu.md) a **＋** gombbal hozhatsz létre
+filmet, sorozatot vagy gyűjteményt. A **…** menüben átnevezhetsz, áthelyezhetsz
+és visszaállíthatóan törölhetsz. Egyszerre több SRT-t is megnyithatsz.
+
+Korábbi munkatérben a **Munkatér frissítése** gombbal kérhető a 4-es séma.
 Előbb zárd be a régi klienseket. A frissítés ellenőrzött mentést készít, meglévő
 mentés esetén megáll. Ugyanahhoz a futó régi kiszolgálóhoz csatlakozva előbb
 a régi folyamatot kell leállítani a mentések befejezése után.

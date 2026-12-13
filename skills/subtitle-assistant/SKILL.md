@@ -43,6 +43,30 @@ names and formatting against the available context. If uncertain, submit
 it cannot prove semantic timing or identify speakers from text alone. Do not
 invent plot or character facts.
 
+## Film collections, seasons and ordered work
+
+Use `library get --json` on a schema 4 workspace. A project ID still identifies
+one subtitle variant. Resolve film/episode membership through its `node_id` and
+the node's ancestors. Never group files solely on a title or a filename guess.
+The [library guide](../../docs/project-library.hu.md) describes the GUI and
+`library edit --request` commands, including migration and restore.
+
+When asked to process a queue, read `queue.current_project_id` and its
+`job.status` before preparing or submitting. Work on that ID only while the
+queue is running. Retrieve any prepared batch instead of creating a second one.
+After each submission, re-read the queue. A fully reviewed project may already
+have advanced it. Validate each subtitle and export it separately to a fresh
+path as requested. Stop on pause, failure, cancellation, blocked review or a
+changed selection. Report the exact hold and preserve the batch for resumption.
+The GUI starts no external agent. Do not start, replace or resume a queue
+without user intent.
+
+Shared decisions are read-only in a subtitle. Resolve them via the unit's
+`context_ids` and the records' `shared_from` provenance. Keep local exceptions
+local. Promote only explicitly approved decisions to the correct library node
+and language pair, excluding local cue references. A series glossary copy is
+independent of this live inheritance.
+
 ## Context and supervised revisions
 
 1. Read `context get --project <id>`. The filename is a candidate. For analysis,

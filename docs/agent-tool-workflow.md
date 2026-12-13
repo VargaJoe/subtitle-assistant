@@ -1,4 +1,4 @@
-# Agent tool workflow — API 1.2, workspace schema 3
+# Agent tool workflow — API 1.3, workspace schema 4
 
 The external agent supplies translations using its own model. The shared service
 stores and validates them; neither CLI nor HTTP starts a translation provider.
@@ -230,14 +230,34 @@ the local token. A stopped API returns `api_not_running`/`api_unavailable`;
 direct CLI continues using the same persistent project. Do not mutate the
 connection file manually to recover a domain error.
 
-## Existing v1 or v2 workspace
+## Library and sequential translation
+
+Run `library get --workspace $work --json` for the hierarchy, language-specific
+rules and queue. A `project_id` identifies one subtitle, including when a film
+has multiple releases. Follow `node_id` and parent links for membership.
+Use `library edit --request <file>` with the library's `expected_revision` and
+a saved UUID. Use the same arguments with `library.edit` over HTTP. See the
+[library guide](project-library.hu.md) and [request schema](schemas/tool-v1.schema.json).
+
+For a requested season, confirm the ordered project IDs from the GUI queue or
+save a `queue` action with `project_ids`. Read `queue.current_project_id` again
+before preparing and submitting. Retrieve an existing `job.status.batch_id`.
+A pause, failure or blocked review holds the current item. The next one becomes
+current when the preceding translations are reviewed and up to date. Validate
+each subtitle and export it separately. The GUI does not start an agent.
+
+Read inherited `shared_from` records via each unit's `context_ids`. Add local
+exceptions with `context.edit`. Only edit the owning library node for an
+explicitly shared decision. A shared change may invalidate prepared batches.
+
+## Existing v1, v2 or v3 workspace
 
 `doctor` reports `migration_required`. Read operations remain available for the
 existing schema. Stop older clients before migration. Use the actual version
-in `workspace migrate --expected-version 2 --workspace $work --json` (use 1 for v1).
-The exclusive `before-schema-v2.sqlite3` or `before-schema-v1.sqlite3` backup
+in `workspace migrate --expected-version 3 --workspace $work --json` (use 1 for v1, 2 for v2).
+The exclusive `before-schema-vN.sqlite3` backup for the starting version
 includes WAL content and is checked before schema changes. Existing backups
-are never overwritten. New workspaces start at schema 3. Migration is an
+are never overwritten. New workspaces start at schema 4. Migration is an
 administrative operation: it returns its durable schema state rather than a
 content-mutation receipt. An interrupted migration requires checking `doctor`
 and the reported backup before retrying; do not delete the backup automatically.

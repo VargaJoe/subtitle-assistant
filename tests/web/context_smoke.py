@@ -64,7 +64,7 @@ def smoke():
             page.get_by_role("button", name="Munkatér frissítése").click(timeout=7000)
             expect(page.locator("#global-message")).to_contain_text("munkatér frissítve")
             browser.close()
-        assert call("doctor")["schema_version"] == 3 and (workspace / "before-schema-v2.sqlite3").is_file()
+        assert call("doctor")["schema_version"] == 4 and (workspace / "before-schema-v2.sqlite3").is_file()
         launch = launch_gui(workspace, allowed_root=root, no_browser=True)
         pid = call("project.import", input_path=str(source))["project"]["project_id"]
         ids = [e["entry_id"] for e in call("entry.list", project_id=pid)["items"]]

@@ -106,8 +106,10 @@ def build_parser():
             leaf.add_argument("--limit", type=int, default=50)
             leaf.add_argument("--cursor")
         _common(leaf)
+    library = commands.add_parser("library").add_subparsers(dest="action", required=True)
+    _common(library.add_parser("get"))
     proposal = commands.add_parser("proposal").add_subparsers(dest="action", required=True)
-    for leaf in (context.add_parser("edit"), proposal.add_parser("decide")):
+    for leaf in (context.add_parser("edit"), proposal.add_parser("decide"), library.add_parser("edit")):
         leaf.add_argument("--request", required=True)
         _common(leaf)
     workspace = commands.add_parser("workspace").add_subparsers(dest="action", required=True)
@@ -148,6 +150,8 @@ def _run(args):
         return service.receipt(args.request_id)
     if args.command == "workspace":
         return service.migrate_workspace(args.expected_version)
+    if args.command == "library":
+        return service.get_library() if args.action == "get" else service.edit_library(args.request_data)
     if args.command == "context":
         if args.action == "get":
             return service.get_context(args.project)

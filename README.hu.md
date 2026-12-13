@@ -15,6 +15,10 @@ python -S -m subtitle_translator.tool project status --project "<visszakapott-pr
 python -S -m subtitle_translator.tool project export --project "<visszakapott-projektazonosító>" --output "episode.source.srt" --json
 ```
 
+A [projektkönyvtárban](docs/project-library.hu.md) filmgyűjteményt és évadot is
+létrehozhatsz. A feliratokhoz közös fordítási szabályokat adhatsz, és kijelölheted
+a részek feldolgozási sorrendjét.
+
 Használat: [repo-skill](skills/subtitle-assistant/SKILL.md),
 [CLI/HTTP munkafolyamat](docs/agent-tool-workflow.md),
 [v1 szerződés](docs/tool-v1-contract.md), [M2 FBI-pilot](docs/m2-agent-pilot.md).

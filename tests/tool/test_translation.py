@@ -617,10 +617,12 @@ class TranslationServiceTests(unittest.TestCase):
         self.assert_error("request_not_found", self.service.receipt, payload["request_id"])
 
     def test_schema_v1_requires_explicit_migration_with_verified_original_backup(self):
-        # Remove schema-2 and schema-3 additions to reproduce a v1 fixture.
+        # Remove schema-2 through schema-4 additions to reproduce a v1 fixture.
         # All original project/entry/request rows are the pre-M2 storage shape.
         with closing(sqlite3.connect(self.service.store.database)) as connection, connection:
-            for table in ("proposals", "context_changes", "context_impacts", "jobs", "changes", "batches", "translations"):
+            connection.execute("DROP VIEW hidden_projects")
+            for table in ("placements", "library_nodes", "library", "proposals", "context_changes", "context_impacts",
+                          "jobs", "changes", "batches", "translations"):
                 connection.execute(f"DROP TABLE {table}")
             connection.execute("PRAGMA user_version=1")
         doctor = self.service.doctor()
@@ -632,7 +634,7 @@ class TranslationServiceTests(unittest.TestCase):
         self.assertEqual(original.read_bytes(), SOURCE)
         migrated = self.service.migrate_workspace(expected_version=1)
         self.assertTrue(migrated["migrated"])
-        self.assertEqual(migrated["schema_version"], 3)
+        self.assertEqual(migrated["schema_version"], 4)
         with closing(sqlite3.connect(migrated["backup"])) as connection:
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 1)
             self.assertEqual(connection.execute("SELECT original_source FROM projects").fetchone()[0], SOURCE)
@@ -640,7 +642,7 @@ class TranslationServiceTests(unittest.TestCase):
             self.assertIsNone(connection.execute("SELECT name FROM sqlite_master WHERE name='translations'").fetchone())
         self.assertEqual(self.entries(), self.original_entries)
         self.assertEqual(self.revision(), 1)
-        self.assertEqual(self.service.migrate_workspace(), {"schema_version": 3, "migrated": False})
+        self.assertEqual(self.service.migrate_workspace(), {"schema_version": 4, "migrated": False})
         self.assertEqual(self.prepare()["units"][0]["entry_ids"], self.ids[:2])
 
 

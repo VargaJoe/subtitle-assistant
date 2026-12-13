@@ -1,6 +1,6 @@
-# Felirateszköz v1.2 — kontextus és felügyelt fordítás
+# Felirateszköz v1.3 — projektkönyvtár és felügyelt fordítás
 
-Az API verziója 1.2, a munkatér sémája 3. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A futtatható példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) írja le.
+Az API verziója 1.3, a munkatér sémája 4. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
 
 ## Belépési pont és függőségek
 
@@ -34,7 +34,17 @@ M0 döntés: az eredeti fájl **byte-pontos archívuma a SQLite projekt rekordj�
 | Revízió | Új projekt `revision=1`, `context_revision=0`; eredeti adatokra támaszkodó védelmek már működnek |
 | Séma | SQLite `application_id=0x53554241`, `user_version=3` |
 
-Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. Új munkatér v3-as. A v1 és v2 adatai olvashatók. Szerkesztés előtt explicit `workspace migrate --expected-version 1` vagy `2` szükséges a doctor szerinti verzióval, régi kliensek bezárása után. A művelet írási zárolás mellett külön, ellenőrzött SQLite-mentést készít. A `before-schema-v1.sqlite3` vagy `before-schema-v2.sqlite3` fájlt soha nem írja felül. Idegen sémát nem alakít át.
+Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. A v4 a könyvtárat, a közös szabályokat, a feliratok besorolását és a sorrendet tárolja. A korábbi feliratok önállóan jelennek meg az eredeti azonosítójukkal.
+
+A v1–v3 adatok a meglévő olvasó műveletekkel érhetők el. Szerkesztés előtt zárd be a régi klienseket, majd használd a `workspace migrate --expected-version 3` parancsot a `doctor` által jelzett verziószámmal (1, 2 vagy 3). A művelet írási zárolás mellett ellenőrzött SQLite-mentést készít. Meglévő `before-schema-vN.sqlite3` fájlt nem ír felül, idegen sémát nem alakít át.
+
+## Projektkönyvtár és fordítási sor
+
+- `library.get` / `library get` a teljes hierarchiát, az önálló feliratokat, a lomtárat, a közös szabályokat és a sor állapotát adja vissza. A `project.list` továbbra is lapozható, csak az aktív feliratokat listázza.
+- `library.edit` / `library edit --request <fájl>` a könyvtár `expected_revision` értékét ellenőrzi. Az új könyvtár revíziója 0. Minden sikeres könyvtárművelet eggyel emeli. A `project` művelethez a felirat `expected_project_revision` értéke is szükséges. A fordítás, import és az állapotjelzések külön változnak, ezért a teljes pillanatképet újra le kell kérni. A mentett kérésre a szokásos UUID és nyugta szabályai vonatkoznak.
+- A `create`, `update`, `project`, `trash`, `restore`, `disband`, `context`, `queue`, `pause`, `resume`, `stop` műveletek bemenetét a [LibraryEditArguments](schemas/tool-v1.schema.json) írja le. Hibás vagy elavult módosításkor a teljes könyvtárművelet visszagördül. A tömeges megnyitás fájlonként külön import és besorolás.
+- A `shared_from` mező a forráscsomópont azonosítóját, nevét, típusát és a közös szabály verzióját őrzi. A saját `context_revision` és az érintett sorok `required_version` mezője feliratonként változik. Közös adatot közvetlenül a feliratban módosítani nem lehet (`shared_context_protected`).
+- A `queue_not_current` hibánál olvasd újra a sort. A `queue_not_running` szünetet vagy beavatkozást igénylő állapotot jelent. A `queue_active` a még folyamatban lévő kijelölést védi. A `language_change_conflict` a már mentett fordítások, javaslatok és helyi döntések nyelvpárját védi.
 
 ## Szigorú import
 

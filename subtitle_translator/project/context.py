@@ -6,7 +6,7 @@ import uuid
 from .common import _hash, _now, _page, _project
 from .errors import ProjectError
 from .grouping import translation_units, validate_mapping
-from .story import (GLOSSARY, candidate, coverage, glossary_questions, load_records, pending_comparisons, save_delta,
+from .story import (GLOSSARY, candidate, changed_coverage, coverage, glossary_questions, load_records, pending_comparisons, save_delta,
                     suggest_scenes, validate_record)
 from .translation import (_actor, _advance, _apply_translations, _entries, _public_entry,
                           _require, _revision)
@@ -24,7 +24,7 @@ def _inherit(connection, parent_id, project, records, actor):
     existing = {r["key"].casefold() for r in records.values() if r["kind"] in GLOSSARY and r["scope"] != "scene"}
     delta = {}
     for item in load_records(connection, parent_id).values():
-        if item["scope"] != "series" or item["kind"] not in GLOSSARY:
+        if "shared_from" in item or item["scope"] != "series" or item["kind"] not in GLOSSARY:
             continue
         if item["key"].casefold() in existing or item.get("needs_review"):
             continue
@@ -138,16 +138,11 @@ class ContextOperations:
                     if record["id"] in delta:
                         raise ProjectError("invalid_context", "Duplicate edit")
                     delta[record["id"]] = record
+            if any("shared_from" in records.get(key, {}) for key in delta):
+                raise ProjectError("shared_context_protected", "Edit this record on its library node or add a local exception")
             updated = {k: v for k, v in {**records, **delta}.items() if v}
             _check_scenes(updated, units, delta)
-            old, new = coverage(records, units), coverage(updated, units)
-            affected = set()
-            for key in old.keys() | new.keys():
-                if key in delta:
-                    affected.update(old.get(key, []))
-                    affected.update(new.get(key, []))
-                else:
-                    affected.update(set(old[key]) ^ set(new[key]))
+            affected = changed_coverage(records, updated, delta, units)
             save_delta(connection, project, actor, delta, affected)
             return {"project_id": pid, "revision": _advance(connection, pid),
                     "context_revision": project["context_revision"] + 1, "affected": sorted(affected),

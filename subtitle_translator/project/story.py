@@ -77,6 +77,14 @@ def load_records(connection, project_id):
                 records.pop(key, None)
             else:
                 records[key] = value
+    # Current views use today's folder names. Saved batches and history keep
+    # their original provenance without invalidating translations on rename.
+    shared = [r["shared_from"] for r in records.values() if "shared_from" in r]
+    if shared:
+        names = {key: connection.execute("SELECT name FROM library_nodes WHERE id=?", (key,)).fetchone()[0]
+                 for key in {s["node_id"] for s in shared}}
+        for source in shared:
+            source["name"] = names[source["node_id"]]
     return records
 
 
@@ -86,11 +94,27 @@ def _contains(text, variants):
                for v in variants)
 
 
+def rule_key(record):
+    kind = "glossary" if record["kind"] in GLOSSARY else record["kind"]
+    return (kind, record["key"].strip().casefold())
+
+
 def relevant(records, unit):
     first, last = unit["source_entries"][0]["ordinal"], unit["source_entries"][-1]["ordinal"]
     active, characters = [], []
+    applicable = []
+    priorities = {}
     for record in records.values():
         if record.get("start", first) > last or record.get("end", last) < first:
+            continue
+        # A local rule wins only within its actual range. The library has
+        # already selected the closest ancestor for each shared key.
+        priority = 0 if "shared_from" in record else 2 if record["scope"] == "scene" else 1
+        key = rule_key(record)
+        priorities[key] = max(priority, priorities.get(key, 0))
+        applicable.append((record, key, priority))
+    for record, key, priority in applicable:
+        if priority < priorities[key]:
             continue
         if record["kind"] in (*GLOSSARY, "character"):
             characters.append(record)
@@ -99,11 +123,7 @@ def relevant(records, unit):
     # A name may be relevant even without a vocative in the current dialogue.
     participants = " ".join(r[k] for r in active for k in ("speaker", "addressee")
                             if r.get(k) and r[k] != "unknown")
-    # A local exception for the same term takes priority over an inherited default.
-    scoped_keys = {r["key"].casefold() for r in characters if r["scope"] == "scene" and r["kind"] in GLOSSARY}
     for record in characters:
-        if record["scope"] != "scene" and record["kind"] in GLOSSARY and record["key"].casefold() in scoped_keys:
-            continue
         text = unit["source_text"]
         if record["kind"] != "term":
             text += " " + participants
@@ -170,6 +190,15 @@ def pending_comparisons(connection, project_id, units):
                "entries": [{"entry_id": item["entry_id"], "text": item["text"],
                             "ordinal": item["before"]["ordinal"], "protected": bool(item["before"]["protected"]),
                             "current": current[item["entry_id"]]["target_text"]} for item in items]}
+
+
+def changed_coverage(records, updated, delta, units):
+    old, new = coverage(records, units), coverage(updated, units)
+    affected = set()
+    for key in old.keys() | new.keys():
+        before, after = set(old.get(key, [])), set(new.get(key, []))
+        affected.update(before | after if key in delta else before ^ after)
+    return affected
 
 
 def save_delta(connection, project, actor, delta, ordinals):

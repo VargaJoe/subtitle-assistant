@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:subtitle-assistant:tool:v1",
-  "title": "Subtitle Assistant API 1.2 / storage schema 3 contracts",
-  "description": "Implemented model-free M3 and M7b CLI and loopback HTTP contracts. The root validates response envelopes; use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
+  "title": "Subtitle Assistant API 1.3 / storage schema 4 contracts",
+  "description": "Model-free CLI and loopback HTTP contracts for projects, libraries, translation and context. The root validates response envelopes. Use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
   "oneOf": [
     {
       "$ref": "#/$defs/Success"
@@ -58,7 +58,7 @@
       },
       "additionalProperties": false
     },
-    "Project": {
+    "ProjectFields": {
       "type": "object",
       "required": [
         "project_id",
@@ -129,8 +129,11 @@
           "type": "string",
           "format": "date-time"
         }
-      },
-      "additionalProperties": false
+      }
+    },
+    "Project": {
+      "$ref": "#/$defs/ProjectFields",
+      "unevaluatedProperties": false
     },
     "ProjectId": {
       "type": "string",
@@ -240,7 +243,7 @@
           "const": true
         },
         "api_version": {
-          "const": "1.2"
+          "const": "1.3"
         },
         "request_id": {
           "anyOf": [
@@ -279,7 +282,7 @@
           "const": false
         },
         "api_version": {
-          "const": "1.2"
+          "const": "1.3"
         },
         "request_id": {
           "anyOf": [
@@ -711,13 +714,14 @@
         "expected_version": {
           "enum": [
             1,
-            2
+            2,
+            3
           ],
           "default": 1
         }
       },
       "additionalProperties": false,
-      "description": "Explicit migration from schema 1 or 2 to schema 3 with a verified exclusive backup. Check doctor before and after."
+      "description": "Explicit migration from schema 1, 2 or 3 to schema 4 with a verified exclusive backup. Check doctor before and after."
     },
     "BatchPrepareArguments": {
       "type": "object",
@@ -1547,7 +1551,9 @@
         "context.history",
         "context.analyze",
         "context.edit",
-        "proposal.decide"
+        "proposal.decide",
+        "library.get",
+        "library.edit"
       ]
     },
     "OperationRequest": {
@@ -1968,6 +1974,38 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "library.get"
+            },
+            "arguments": {
+              "$ref": "#/$defs/EmptyArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "library.edit"
+            },
+            "arguments": {
+              "$ref": "#/$defs/LibraryEditArguments"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -1984,10 +2022,10 @@
       ],
       "properties": {
         "api_version": {
-          "const": "1.2"
+          "const": "1.3"
         },
         "schema_version": {
-          "const": 3
+          "const": 4
         },
         "workspace": {
           "type": "string"
@@ -2019,7 +2057,9 @@
             "translation",
             "editing",
             "oauth",
-            "gui"
+            "gui",
+            "project_library",
+            "translation_queue"
           ],
           "properties": {
             "http_api": {
@@ -2042,6 +2082,12 @@
             },
             "proposals": {
               "const": true
+            },
+            "project_library": {
+              "const": true
+            },
+            "translation_queue": {
+              "const": true
             }
           },
           "additionalProperties": false
@@ -2061,7 +2107,7 @@
           "const": "subtitle-assistant"
         },
         "api_version": {
-          "const": "1.2"
+          "const": "1.3"
         },
         "instance_id": {
           "type": "string",
@@ -2134,7 +2180,7 @@
       "$ref": "#/$defs/ContextFields",
       "unevaluatedProperties": false
     },
-    "StoredContextRecord": {
+    "StoredContextFields": {
       "$ref": "#/$defs/ContextFields",
       "required": [
         "id",
@@ -2154,8 +2200,33 @@
         "inherited_from": {
           "type": "object"
         }
+      }
+    },
+    "StoredContextRecord": {
+      "$ref": "#/$defs/StoredContextFields",
+      "properties": {
+        "shared_from": {
+          "$ref": "#/$defs/SharedFrom"
+        }
       },
-      "unevaluatedProperties": false
+      "unevaluatedProperties": false,
+      "if": {
+        "required": [
+          "shared_from"
+        ]
+      },
+      "then": {
+        "properties": {
+          "scope": {
+            "enum": [
+              "series",
+              "film",
+              "episode"
+            ]
+          },
+          "evidence_ids": false
+        }
+      }
     },
     "ContextEditArguments": {
       "type": "object",
@@ -2289,11 +2360,10 @@
       },
       "additionalProperties": false
     },
-    "ContextFields": {
+    "ContextBaseFields": {
       "type": "object",
       "required": [
         "kind",
-        "scope",
         "key",
         "value",
         "origin",
@@ -2323,14 +2393,6 @@
             "question"
           ]
         },
-        "scope": {
-          "enum": [
-            "series",
-            "film",
-            "episode",
-            "scene"
-          ]
-        },
         "key": {
           "type": "string",
           "minLength": 1,
@@ -2356,14 +2418,6 @@
           "minLength": 1,
           "maxLength": 1000,
           "pattern": "\\S"
-        },
-        "start": {
-          "type": "integer",
-          "minimum": 1
-        },
-        "end": {
-          "type": "integer",
-          "minimum": 1
         },
         "aliases": {
           "type": "array",
@@ -2398,6 +2452,30 @@
           "minLength": 1,
           "maxLength": 160,
           "pattern": "\\S"
+        }
+      }
+    },
+    "ContextFields": {
+      "$ref": "#/$defs/ContextBaseFields",
+      "required": [
+        "scope"
+      ],
+      "properties": {
+        "scope": {
+          "enum": [
+            "series",
+            "film",
+            "episode",
+            "scene"
+          ]
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
         },
         "evidence_ids": {
           "type": "array",
@@ -2457,6 +2535,617 @@
           }
         }
       ]
+    },
+    "LibraryNodeId": {
+      "type": "string",
+      "pattern": "^node_[a-f0-9]{32}$"
+    },
+    "LibraryNodeKind": {
+      "enum": [
+        "collection",
+        "series",
+        "season",
+        "film",
+        "episode"
+      ]
+    },
+    "LibraryName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "\\S"
+    },
+    "LibraryNumber": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 999999
+    },
+    "LibraryParentId": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "Language": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "pattern": "\\S"
+    },
+    "SharedFrom": {
+      "type": "object",
+      "required": [
+        "node_id",
+        "name",
+        "kind",
+        "version"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        "name": {
+          "$ref": "#/$defs/LibraryName"
+        },
+        "kind": {
+          "$ref": "#/$defs/LibraryNodeKind"
+        },
+        "version": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LibraryContextRecord": {
+      "$ref": "#/$defs/ContextBaseFields",
+      "properties": {
+        "kind": {
+          "not": {
+            "const": "scene"
+          }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "LibraryStoredContextRecord": {
+      "$ref": "#/$defs/StoredContextFields",
+      "required": [
+        "source_language",
+        "target_language"
+      ],
+      "properties": {
+        "source_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "target_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "scope": {
+          "enum": [
+            "series",
+            "film",
+            "episode"
+          ]
+        },
+        "evidence_ids": false
+      },
+      "unevaluatedProperties": false
+    },
+    "LibraryNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "parent_id",
+        "kind",
+        "name",
+        "number",
+        "position",
+        "trashed",
+        "deleted",
+        "records"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        "parent_id": {
+          "$ref": "#/$defs/LibraryParentId"
+        },
+        "kind": {
+          "$ref": "#/$defs/LibraryNodeKind"
+        },
+        "name": {
+          "$ref": "#/$defs/LibraryName"
+        },
+        "number": {
+          "$ref": "#/$defs/LibraryNumber"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "trashed": {
+          "type": "boolean"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Includes items under a trashed ancestor."
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LibraryStoredContextRecord"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "LibraryProject": {
+      "$ref": "#/$defs/ProjectFields",
+      "required": [
+        "node_id",
+        "position",
+        "trashed",
+        "deleted",
+        "completed_entries",
+        "job_state"
+      ],
+      "properties": {
+        "node_id": {
+          "$ref": "#/$defs/LibraryParentId"
+        },
+        "position": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "trashed": {
+          "type": "boolean"
+        },
+        "deleted": {
+          "type": "boolean",
+          "description": "Includes items under a trashed ancestor."
+        },
+        "completed_entries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "job_state": {
+          "$ref": "#/$defs/JobState"
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "LibraryQueue": {
+      "type": "object",
+      "required": [
+        "state",
+        "project_ids",
+        "current_project_id",
+        "completed"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "idle",
+            "running",
+            "paused",
+            "failed",
+            "completed",
+            "blocked"
+          ]
+        },
+        "project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectId"
+          },
+          "uniqueItems": true
+        },
+        "current_project_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProjectId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "completed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "Library": {
+      "type": "object",
+      "required": [
+        "revision",
+        "nodes",
+        "projects",
+        "queue"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LibraryNode"
+          }
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LibraryProject"
+          }
+        },
+        "queue": {
+          "$ref": "#/$defs/LibraryQueue"
+        }
+      },
+      "additionalProperties": false
+    },
+    "LibraryEditArguments": {
+      "description": "Use the library revision from library.get for every action. Project edits also require the current project revision.",
+      "type": "object",
+      "required": [
+        "action",
+        "expected_revision"
+      ],
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "expected_revision": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "action": {
+              "const": "create"
+            },
+            "kind": {
+              "$ref": "#/$defs/LibraryNodeKind"
+            },
+            "name": {
+              "$ref": "#/$defs/LibraryName"
+            },
+            "parent_id": {
+              "$ref": "#/$defs/LibraryParentId"
+            },
+            "number": {
+              "$ref": "#/$defs/LibraryNumber"
+            },
+            "position": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "season",
+                      "episode"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "parent_id"
+                ],
+                "properties": {
+                  "parent_id": {
+                    "$ref": "#/$defs/LibraryNodeId"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "number": {
+                    "type": "null"
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "collection"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "parent_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "update"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            },
+            "name": {
+              "$ref": "#/$defs/LibraryName"
+            },
+            "parent_id": {
+              "$ref": "#/$defs/LibraryParentId"
+            },
+            "number": {
+              "$ref": "#/$defs/LibraryNumber"
+            },
+            "position": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "required": [
+            "node_id"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "name"
+              ]
+            },
+            {
+              "required": [
+                "parent_id"
+              ]
+            },
+            {
+              "required": [
+                "number"
+              ]
+            },
+            {
+              "required": [
+                "position"
+              ]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "project"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "name": {
+              "$ref": "#/$defs/LibraryName"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryParentId"
+            },
+            "position": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "source_language": {
+              "$ref": "#/$defs/Language"
+            },
+            "target_language": {
+              "$ref": "#/$defs/Language"
+            }
+          },
+          "required": [
+            "project_id",
+            "expected_project_revision"
+          ],
+          "anyOf": [
+            {
+              "required": [
+                "name"
+              ]
+            },
+            {
+              "required": [
+                "node_id"
+              ]
+            },
+            {
+              "required": [
+                "position"
+              ]
+            },
+            {
+              "required": [
+                "source_language"
+              ]
+            },
+            {
+              "required": [
+                "target_language"
+              ]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "trash",
+                "restore"
+              ]
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            }
+          },
+          "oneOf": [
+            {
+              "required": [
+                "node_id"
+              ]
+            },
+            {
+              "required": [
+                "project_id"
+              ]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "disband"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            }
+          },
+          "required": [
+            "node_id"
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "context"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            },
+            "source_language": {
+              "$ref": "#/$defs/Language"
+            },
+            "target_language": {
+              "$ref": "#/$defs/Language"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "record": {
+              "$ref": "#/$defs/LibraryContextRecord"
+            },
+            "delete_id": {
+              "$ref": "#/$defs/ContextBaseFields/properties/id"
+            }
+          },
+          "required": [
+            "node_id",
+            "source_language",
+            "target_language"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "record"
+              ]
+            },
+            {
+              "required": [
+                "delete_id"
+              ]
+            }
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "const": "queue"
+            },
+            "project_ids": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ProjectId"
+              },
+              "uniqueItems": true,
+              "minItems": 1
+            }
+          },
+          "required": [
+            "project_ids"
+          ]
+        },
+        {
+          "properties": {
+            "action": {
+              "enum": [
+                "pause",
+                "resume",
+                "stop"
+              ]
+            }
+          }
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "LibraryEditResult": {
+      "type": "object",
+      "required": [
+        "revision",
+        "replayed"
+      ],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "replayed": {
+          "type": "boolean"
+        },
+        "node_id": {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        "record_id": {
+          "$ref": "#/$defs/ContextBaseFields/properties/id"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "project_revision": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "additionalProperties": false,
+      "dependentRequired": {
+        "project_id": [
+          "project_revision"
+        ],
+        "project_revision": [
+          "project_id"
+        ],
+        "record_id": [
+          "node_id"
+        ]
+      }
     }
   }
 }

@@ -38,6 +38,8 @@ MAX_RESPONSE = 16 * MAX_BODY
 OPERATIONS = {
     "capabilities": (ProjectService.capabilities, False),
     "doctor": (ProjectService.doctor, False),
+    "library.get": (ProjectService.get_library, False),
+    "library.edit": (ProjectService.edit_library, True),
     "project.import": (ProjectService.import_project, False),
     "project.inspect": (ProjectService.inspect_source, False),
     "project.status": (ProjectService.status, False),
@@ -64,7 +66,7 @@ OPERATIONS = {
 }
 OPERATIONS["entry.restore"] = (ProjectService.restore_entry, True)
 
-MUTATIONS = {"project.import", "project.export", "batch.prepare", "batch.submit",
+MUTATIONS = {"project.import", "project.export", "batch.prepare", "batch.submit", "library.edit",
              "entry.edit", "entry.restore", "job.activity", "job.control", "context.edit", "proposal.decide"}
 
 
@@ -91,7 +93,7 @@ def _status(response):
         return 500
     if code.endswith("_not_found"):
         return 404
-    if ("conflict" in code or "stale" in code or "protected" in code
+    if ("conflict" in code or "stale" in code or "protected" in code or code.startswith("queue_")
             or code in ("job_paused", "job_cancelled", "output_exists", "export_output_changed",
                         "job_not_running", "workspace_migration_required", "migration_backup_exists", "translation_incomplete")):
         return 409
@@ -359,6 +361,7 @@ def _handler(service, token, allowed_root, instance_id):
     cookie_name = "subtitle_ui_" + instance_id
     assets = {"/ui/": ("index.html", "text/html; charset=utf-8"),
               "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"),
+              "/ui/library.mjs": ("library.mjs", "text/javascript; charset=utf-8"),
               "/ui/state.mjs": ("state.mjs", "text/javascript; charset=utf-8"),
               "/ui/app.css": ("app.css", "text/css; charset=utf-8")}
 
