@@ -39,10 +39,10 @@ def smoke():
             assert response["request_id"] == payload["request_id"]
         return response["data"]
 
-    def change(pid, cue, text, protected):
+    def change(pid, cue, text, protected, review="human_reviewed"):
         current = call("project.status", project_id=pid)["project"]
         call("entry.edit", project_id=pid, entry_id=cue["entry_id"], expected_project_revision=current["revision"],
-             changes={"target_text": text, "review_state": "human_reviewed", "protected": protected})
+             changes={"target_text": text, "review_state": review, "protected": protected})
 
     try:
         assert call("doctor")["ready"]
@@ -108,6 +108,7 @@ def smoke():
                 expect(find("#project-title")).to_have_text("Sárkány.S01E01.en")
                 find("#season-open").click()
                 expect(find("#deliver-zip")).to_be_disabled()
+                expect(find("#require-proofread")).not_to_be_checked()
                 button("Futás indítása a kijelöléssel").click()
                 expect(find("#season-activity")).to_contain_text("Külső agentre vár")
                 active = call("workflow.status")
@@ -124,7 +125,7 @@ def smoke():
                 for episode, pid in enumerate(pids, 1):
                     one, two = call("entry.list", project_id=pid)["items"]
                     change(pid, one, f"Hol van a {episode}. kék sárkány?", True)
-                    change(pid, two, "A tetőn van!", False)
+                    change(pid, two, "A tetőn van!", False, "agent_reviewed" if episode == 20 else "human_reviewed")
                 find("#refresh-projects").click()
                 expect(find("#target-editor")).to_have_value("Hol van a 1. kék sárkány?")
                 find("#season-open").click()
@@ -254,6 +255,24 @@ def smoke():
                 find("#review-resolved").check()
                 button("Szűrés").click()
                 expect(panel).to_contain_text("A név elhagyása indokolt.")
+                find("#season-scope").select_option("queue")
+                panel.locator('[data-view="delivery"]').click()
+                find("#start-proofread").click()
+                expect(find("#season-activity")).to_contain_text("Független lektorálás · 0 / 20")
+                expect(find("#deliver-zip")).to_be_disabled()
+                for part in (1, 2):
+                    options = dict(index=20, part=part, actor="Synthetic independent reader")
+                    packet = call("proofread.packet", **options)
+                    call("proofread.submit", **options, reviewed=True, ticket=packet["ticket"],
+                         answer="2 speed A tetőn!" if part == 2 else "", request_id=str(uuid.uuid4()))
+                button("Frissítés").click()
+                expect(find("#season-activity")).to_contain_text("Független lektorálás · 1 / 20")
+                expect(find("#season-downloads")).to_contain_text("Lektorálva · 2 jelzés · 1 javítás")
+                button("Lektori javítások").click()
+                expect(panel).to_contain_text("Lektorálás előtt")
+                expect(panel).to_contain_text("A tetőn van!")
+                expect(panel).to_contain_text("A tetőn!")
+                capture("proofreading")
                 assert not errors, errors
                 print("PASS 20-project browser plan, workflow, ZIP/HTTP, manifest, SRT, stale link, search and corrections")
             except Exception:

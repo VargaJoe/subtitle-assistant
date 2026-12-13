@@ -71,7 +71,7 @@ class ContextOperations:
             return {"project_id": project_id, "revision": project["revision"],
                     "context_revision": project["context_revision"], "candidate": candidate(project["source_path"]),
                     "suggestions": suggest_scenes(units), "proposals": proposals,
-                    "glossary_reviews": list(glossary_questions(records, units, accepted)),
+                    "glossary_reviews": list(glossary_questions(records, units, accepted, project["target_language"])),
                     "records": [dict(r, affected=affected[key]) for key, r in records.items()],
                     "last_affected": json.loads(last[0]) if last else []}
 

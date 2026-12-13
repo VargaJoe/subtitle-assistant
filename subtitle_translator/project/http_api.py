@@ -106,7 +106,8 @@ def _status(response):
     if code.endswith("_not_found"):
         return 404
     if ("conflict" in code or "stale" in code or "protected" in code or code.startswith("queue_")
-            or code in ("job_paused", "job_cancelled", "output_exists", "export_output_changed",
+            or code in ("proofread_required", "proofread_complete", "part_reviewed", "workflow_active",
+                        "workflow_changed", "job_paused", "job_cancelled", "output_exists", "export_output_changed",
                         "job_not_running", "workspace_migration_required", "migration_backup_exists", "translation_incomplete")):
         return 409
     if code in ("invalid_translation", "timing_anchor_changed", "invalid_mapping", "invalid_translation_formatting",

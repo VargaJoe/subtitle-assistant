@@ -165,18 +165,20 @@ def context_for_batch(records, units, version):
     return {"version": version, "records": list(used.values())}
 
 
-def glossary_notes(payload, unit, mapped):
+def glossary_notes(payload, unit, mapped, language=""):
     texts = {e["entry_id"]: e["text"] for e in mapped}
     target = " ".join(texts.get(e["entry_id"], e.get("target_text") or "") for e in unit["source_entries"])
     records = [r for r in payload.get("context", {}).get("records", []) if r["id"] in unit["context_ids"]]
-    return glossary_checks(records, unit, target)
+    return glossary_checks(records, unit, target, language)
 
 
-def glossary_checks(records, unit, target):
+def glossary_checks(records, unit, target, language=""):
+    from .hungarian import inflected_name, is_hungarian
     for record in records:
         if (record["kind"] in GLOSSARY
                 and _contains(unit["source_text"], [record["key"], *record.get("aliases", [])])
-                and not _contains(target, [record["value"], *record.get("forms", [])])):
+                and not _contains(target, [record["value"], *record.get("forms", [])])
+                and not (is_hungarian(language) and inflected_name(record, target))):
             # Morphology and register require a reader. This is a question, not a verdict.
             yield {"code": "glossary_review", "unit_id": unit["unit_id"], "record_id": record["id"]}
 
@@ -188,14 +190,14 @@ def glossary_identity(unit, record_id):
     return _hash(_json(stamp).encode("utf-8"))
 
 
-def glossary_questions(records, units, accepted=()):
+def glossary_questions(records, units, accepted=(), language=""):
     """Use the accepted variants to suggest checks, leaving explicit human decisions intact."""
     for unit in units:
         members = unit["source_entries"]
         if not all(e["target_text"] for e in members) or all(e["review_state"] == "human_reviewed" for e in members):
             continue
         text = " ".join(e["target_text"] for e in members)
-        for note in glossary_checks(relevant(records, unit), unit, text):
+        for note in glossary_checks(relevant(records, unit), unit, text, language):
             if accepted and glossary_identity(unit, note["record_id"]) in accepted:
                 continue
             yield dict(note, ordinals=[e["ordinal"] for e in members])

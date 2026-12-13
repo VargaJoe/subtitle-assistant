@@ -14,9 +14,11 @@ from .review import ReviewOperations
 from .workflow import WorkflowOperations
 from .collection import CollectionOperations
 from .operations import NEW_OPERATIONS
+from .proofread import ProofreadOperations
 
 
-class ProjectService(WorkflowOperations, ReviewOperations, CollectionOperations, LibraryOperations, ContextOperations, TranslationOperations):
+class ProjectService(ProofreadOperations, WorkflowOperations, ReviewOperations, CollectionOperations,
+                     LibraryOperations, ContextOperations, TranslationOperations):
     def __init__(self, workspace):
         self.store = WorkspaceStore(workspace)
 
@@ -38,7 +40,7 @@ class ProjectService(WorkflowOperations, ReviewOperations, CollectionOperations,
                          "oauth": False, "gui": True, "story_context": True, "proposals": True,
                          "project_library": True, "translation_queue": True,
                          "season_workflow": True, "delivery": True, "quality_review": True,
-                         "workspace_recovery": True},
+                         "workspace_recovery": True, "independent_proofreading": True},
         }
 
     def doctor(self):
@@ -259,6 +261,8 @@ class ProjectService(WorkflowOperations, ReviewOperations, CollectionOperations,
                           "entry_count": len(entries)}
                 if draft is not None:
                     result["draft"] = draft
+                if variant == "target":
+                    result["layout_version"] = 2
                 if previous:
                     if json.loads(previous["result_json"]) != result:
                         raise ProjectError("revision_conflict", "Pending export no longer matches the current project")

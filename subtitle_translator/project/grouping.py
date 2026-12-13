@@ -5,24 +5,15 @@ import hashlib
 import json
 import re
 
+from ..formatting import LYRIC, MARKERS, speaker_labels
 from .errors import ProjectError
 
 TAGS = {"i", "b", "u", "font"}
-MARKERS = re.compile(r"(?m)^\s*[-–—•]\s*")
-SPEAKER_LABEL = re.compile(
-    r"(?m)^[ \t]*[-–—•]?[ \t]*([^\W\d_][\w .’'\-]{0,40}):(?=[ \t]+\S|[ \t]*\r?\n[ \t]*\S)")
-LYRIC = re.compile(r"(?m)^[ \t]*\*(?!\*)[^\n*]+\*[ \t]*$")
 PARENTHESIS = re.compile(r"\(([^()\n]+)\)")
 SOUND = re.compile(
     r"\b(?:music|song|sings?|singing|playing|ring\w*|buzz\w*|laugh\w*|cry\w*|sobs?|"
     r"sobbing|sigh\w*|gasps?|screams?|shouts?|scream\w*|knock\w*|bang\w*|thud\w*|"
     r"clatter\w*|close[sd]?|slam\w*|door|alarm|phone|applause|cheering|whisper\w*)\b", re.I)
-
-
-def speaker_labels(text):
-    """Prefer a name/role label over an ordinary sentence containing a colon."""
-    return [label.strip() for label in SPEAKER_LABEL.findall(text)
-            if all(not part[0].islower() for part in label.split())]
 
 
 def accessibility_changes(source, target):

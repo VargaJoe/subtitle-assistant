@@ -1,4 +1,8 @@
-# Agent tool workflow — API 1.4, workspace schema 5
+# Agent tool workflow — API 1.5, workspace schema 5
+
+For [independent proofreading](workflow-m4.md#independent-proofreading), use a separate
+reviewer for all bilingual packets. Check the [M4.1 trial](m41-acceptance.hu.md)
+for the measured effects on a full season.
 
 The external agent supplies translations using its own model. The shared service
 stores and validates them; neither CLI nor HTTP starts a translation provider.

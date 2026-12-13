@@ -157,6 +157,7 @@ def map_answers(db, run, batch, units, answer, changed_only=False):
     else:
         texts = _answers(answer, required)
     errors, mapped, notes = [], [], []
+    language = db.execute("SELECT target_language FROM projects WHERE project_id=?", (batch["project_id"],)).fetchone()[0]
     for unit in units:
         n = key(unit)
         writable = unit["writable_entry_ids"]
@@ -167,7 +168,7 @@ def map_answers(db, run, batch, units, answer, changed_only=False):
             items = [{"entry_id": eid, "text": _safe_text(lookup[eid], value), "state": "translated",
                       "review_state": "agent_reviewed"} for eid, value in zip(writable, values)]
             notes.extend(validate_mapping(unit, items))
-            notes.extend(glossary_notes(batch, unit, items))
+            notes.extend(glossary_notes(batch, unit, items, language))
             mapped.append({"unit_id": unit["unit_id"], "entries": items})
         except ProjectError as exc:
             errors.append({"key": n, "code": exc.code, "details": exc.details})

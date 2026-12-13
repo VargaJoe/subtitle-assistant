@@ -133,7 +133,29 @@ def build_parser():
             groups[name] = commands.add_parser(name).add_subparsers(dest="action", required=True)
         leaf = groups[name].add_parser(action)
         _common(leaf)
-        leaf.add_argument("--request", required=name != "workflow", help="JSON file or - for stdin")
+        leaf.add_argument("--request", required=name not in ("workflow", "proofread"), help="JSON file or - for stdin")
+        if name == "proofread":
+            leaf.add_argument("--run-id")
+            if operation in WRITES:
+                leaf.add_argument("--request-id")
+            if action == "start":
+                leaf.add_argument("--parts", type=int)
+            if action == "changes":
+                leaf.add_argument("--project", dest="project_id")
+                leaf.add_argument("--limit", type=int)
+                leaf.add_argument("--cursor")
+                leaf.add_argument("--reason")
+            if action in ("packet", "check", "submit"):
+                leaf.add_argument("--actor")
+                leaf.add_argument("--index", type=int)
+                leaf.add_argument("--part", type=int)
+            if action == "packet":
+                leaf.add_argument("--plain", action="store_true")
+            if action in ("check", "submit"):
+                leaf.add_argument("--ticket")
+                leaf.add_argument("--answer", help="UTF-8 corrections file or - for standard input")
+            if action == "submit":
+                leaf.add_argument("--reviewed", action="store_true")
         if operation == "review.report":
             leaf.add_argument("--output", help="Export all matching timecoded findings to a new JSON file")
         if name != "workflow":
@@ -158,7 +180,7 @@ def build_parser():
         elif action == "status":
             leaf.add_argument("--history", action="store_true")
             leaf.add_argument("--brief", action="store_true", help="Omit the full selection and job details")
-            leaf.add_argument("--wait-for", choices=("context", "analyzed", "translation", "drafted", "finished"))
+            leaf.add_argument("--wait-for", choices=("context", "analyzed", "translation", "drafted", "proofreading", "finished"))
             leaf.add_argument("--timeout", type=int, default=300, help="Local wait limit in seconds, up to 1800")
         elif action == "analyze":
             leaf.add_argument("--scenes", nargs="+")
@@ -318,13 +340,15 @@ def _read_request(path):
 def _workflow_args(args):
     result = {}
     for name in ("request_id", "actor", "folder", "run_id", "batch_id", "part", "ticket", "story",
-                 "history", "changed_only", "reviewed"):
+                 "history", "changed_only", "reviewed", "index", "parts", "project_id", "limit", "cursor", "reason"):
         value = getattr(args, name, None)
         if value is not None and value is not False:
             result[name] = value
 
     def read(path):
         try:
+            if path == "-" and args.command == "proofread":
+                return sys.stdin.buffer.read().decode("utf-8-sig")
             return Path(path).read_text(encoding="utf-8-sig")
         except UnicodeError as exc:
             raise ProjectError("invalid_request", "Expected UTF-8 text") from exc
@@ -382,7 +406,7 @@ def main(argv=None):
             return 0 if response["ok"] else 1
         operation = args.command + "." + getattr(args, "action", "")
         if hasattr(args, "request"):
-            flags = _workflow_args(args) if args.command == "workflow" else {}
+            flags = _workflow_args(args) if args.command in ("workflow", "proofread") else {}
             args.request_data = _read_request(args.request) if args.request else flags
             if operation not in READS:
                 request_id = _request_id(args.request_data.get("request_id"))
@@ -397,6 +421,10 @@ def main(argv=None):
                             variant=args.variant, expected_revision=args.expected_revision))
             remember(args.workspace, operation, dict(payload, request_id=request_id))
         result = _run(args)
+        if operation == "proofread.packet" and args.plain and not json_output:
+            from .project.proofread import compact
+            sys.stdout.buffer.write((compact(result) + "\n").encode())
+            return 0
         if operation == "workflow.packet" and (args.plain or args.brief) and not json_output:
             from .project.packets import compact
             sys.stdout.buffer.write((compact(result, args.brief) + "\n").encode())

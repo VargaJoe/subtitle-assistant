@@ -42,7 +42,7 @@ A **Csoport felbontása** a feliratokat önállóvá teszi, a kiürített csopor
 
 ## Használat CLI-ből vagy a helyi API-ból
 
-A [v1.4 szerződés](tool-v1-contract.md) leírja a frissítést és a nyugtákat. Ugyanazt az abszolút munkatérútvonalat használd, mint a felületen. Az alábbi példa új, külön próbamunkateret hoz létre, és elmenti az első kérés pontos tartalmát.
+A [v1.5 szerződés](tool-v1-contract.md) leírja a frissítést és a nyugtákat. Ugyanazt az abszolút munkatérútvonalat használd, mint a felületen. Az alábbi példa új, külön próbamunkateret hoz létre, és elmenti az első kérés pontos tartalmát.
 
 ```powershell
 $work = Join-Path (Get-Location) (".local/library-demo-" + [guid]::NewGuid())

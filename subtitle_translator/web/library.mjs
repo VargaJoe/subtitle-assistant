@@ -33,7 +33,7 @@ export function createLibrary({app,operation,mutation,notify,showError,selectPro
   const locked=()=>!data || app.busy || app.pending || app.contextEdit || importing || app.stopped;
   const project=id=>data.projects.find(item=>item.project_id === id);
   const related=group=>descendants.get(group.id) || [];
-  const activeQueue=()=>!["idle","completed"].includes(data.queue.state);
+  const activeQueue=()=>data.queue.proofread_pending || !["idle","completed"].includes(data.queue.state);
   function ancestors(id) {
     const chain=[];
     for (let group=groupById.get(id);group;group=groupById.get(group.parent_id)) chain.unshift(group);
@@ -446,7 +446,9 @@ export function createLibrary({app,operation,mutation,notify,showError,selectPro
     }
     if (active) {
       const tools=node("div","","context-tools");
-      if (queue.state === "running") tools.append(action("Sor szüneteltetése",()=>write({action:"pause"})));
+      if (queue.proofread_pending) tools.append(note(queue.proofread_paused ? "A lektorálás szünetel." : "Független lektorálás folyamatban."));
+      if (queue.state === "running" || (queue.proofread_pending && !queue.proofread_paused))
+        tools.append(action("Sor szüneteltetése",()=>write({action:"pause"})));
       else if (queue.state !== "blocked") tools.append(action("Sor folytatása",()=>write({action:"resume"}),true));
       tools.append(action("Sor leállítása",()=>{
         if (confirm("Kiüríted a fordítási sort? A mentett fordítások megmaradnak. Az adott felirat munkáját külön állíthatod le.")) write({action:"stop"});

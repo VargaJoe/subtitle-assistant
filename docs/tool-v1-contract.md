@@ -1,6 +1,6 @@
-# Felirateszköz v1.4 — évadok és filmgyűjtemények
+# Felirateszköz v1.5 — évadok, filmgyűjtemények és független lektorálás
 
-Az API verziója 1.4, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+Az API verziója 1.5, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
 
 ## Teljes futás
 
@@ -11,10 +11,20 @@ Az [agentes útmutató](workflow-m4.md) tartalmazza a futás indítását, az ö
 | collection.plan, collection.apply | Előnézet és lenyomattal ellenőrzött, folytatható felvétel |
 | workflow.start, workflow.status, workflow.packet | Kijelölés, aktuális fázis, feladat és összetartozó egységek |
 | workflow.analyze, workflow.check, workflow.draft, workflow.resume | Jelenetek, ellenőrzés, vázlat és ellenőrzött beküldés |
+| proofread.start, proofread.status, proofread.packet | Független lektorálás bekapcsolása, haladás, a forrás, a fordítás és a kontextus együtt |
+| proofread.check, proofread.submit, proofread.changes | Előzetes ellenőrzés, teljes szakasz igazolása, javítások visszanézése |
 | review.search, review.impact, review.report, review.edit | Kétnyelvű keresés, előnézet, időzített lista és döntés |
 | delivery.status, delivery.publish, workflow.verify | Revízióhoz kötött fájlok, ZIP, két jelentés és visszaellenőrzés |
 
 Az importelőnézet, a csoportos felvétel és a futásindítás HTTP-korlátja 16 MiB. A többi műveleté 1 MiB. A CLI az írás előtt elmenti a pontos kérést. Bizonytalan kimenetelnél a válasz felső szintű request_id mezőjével kérd le a nyugtát. A helyi request reconcile ellenőrzi a kimenetet is. A workflow.resume nyugtája az elfogadott lépést igazolja. A csomag készültségét a workflow.status és a workflow.verify mutatja.
+
+## Független lektorálás
+
+Az új futás indításakor a `proofread` logikai mező kapcsolja be, egy meglévőnél a `proofread.start` és az aktív futásazonosító. Az 5-ös munkatérben az alkalmazás a fordítási sor befejezése után külön követi a lektorálást. A fordító és a lektor külön agent. A kliens által megadott szerzőnév azonosítása a véletlen önellenőrzés ellen véd. A helyi rendszer nem hitelesíti a mögöttes modellt.
+
+A felület **Futás és letöltések** nézetében kapcsolható be a lektorálás. A jelölőnégyzet új futásra vonatkozik. A **Független lektorálás kérése** a meglévő futás teljes kijelölésére érvényes. A szerkesztő nem indít külső modellt. A **Lektori javítások** nézet az időponton és az indokon keresztül visszavezet a forráshoz, a korábbi szöveghez és a módosított változathoz.
+
+A végleges letöltéshez a teljes aktuális verziót át kell nézni. A forrás és a piszkozat továbbra is hozzáférhető. Módosítás után az érintett felirat ismét lektorálásra vár. A [műveleti útmutató](workflow-m4.md#independent-proofreading) tartalmazza a szöveges formátumot és a folytatási szabályokat. Az 1.4-es célfájlok ellenőrzése a korabeli tördelést használja.
 
 ## Belépési pont és függőségek
 

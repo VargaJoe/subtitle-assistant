@@ -132,6 +132,11 @@ def _apply_translations(connection, project, changes, actor, accepting=False):
 class TranslationOperations:
     def _target_bytes(self, connection, project):
         from ..formatting import format_subtitle_texts
+        if connection.execute("PRAGMA user_version").fetchone()[0] >= 5:
+            from .proofread import configured, proof_state
+            proof = proof_state(connection, project, configured(connection))
+            if proof and not proof["complete"]:
+                raise ProjectError("proofread_required", "Complete independent review before target export")
         if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
             raise ProjectError("workspace_migration_required", "Target export needs schema 2")
         entries = _entries(connection, project["project_id"])
@@ -176,7 +181,8 @@ class TranslationOperations:
                     "translation_state", "review_state")})
                 pending[-1].update(reason=reason, marker=marker,
                                    text_origin="source" if missing else "target")
-                text = marker + "\n" + (entry["source_text"] if missing else text)
+                if missing:
+                    text = entry["source_text"]
             texts.append(text)
         report = {"format": "subtitle-assistant-draft-v1", "project_id": project["project_id"],
                   "revision": project["revision"], "entry_count": len(entries),
@@ -185,7 +191,12 @@ class TranslationOperations:
                   "entries": pending, "formatting_issues": mapping_issues}
         # Unfinished wording/tag/speaker mappings are allowed in a draft. SRT block
         # structure and exact source index/start/end anchors are still mandatory.
-        raw = self._render_target(entries, format_subtitle_texts(texts))
+        # Add warnings after wrapping to keep them separate from caption text.
+        formatted = format_subtitle_texts(texts)
+        for warning in pending:
+            index = warning["ordinal"] - 1
+            formatted[index] = warning["marker"] + "\n" + formatted[index]
+        raw = self._render_target(entries, formatted)
         return raw, report
 
     @staticmethod
@@ -420,7 +431,7 @@ class TranslationOperations:
             if seen != set(unit["writable_entry_ids"]):
                 raise ProjectError("batch_incomplete", "Missing timed entries; no padding or positional shift is allowed")
             warnings.extend(validate_mapping(unit, mapped))
-            warnings.extend(glossary_notes(payload, unit, mapped))
+            warnings.extend(glossary_notes(payload, unit, mapped, project["target_language"]))
         proposal_ids = []
         if proposing:
             by_id = {entry["entry_id"]: item for entry, item in changes}

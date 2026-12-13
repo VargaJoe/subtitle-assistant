@@ -73,6 +73,16 @@ def _pending(connection, selection, counts=None):
         yield pid, state, batch_id
 
 
+def _proof_pending(connection, selection):
+    ids = selection.get("project_ids")
+    if not ids or connection.execute("PRAGMA user_version").fetchone()[0] < 5:
+        return False
+    from .proofread import configured, proof_state
+    config = configured(connection)
+    return bool(config and config[1] == ids and
+                any(not proof_state(connection, _project(connection, pid), config)["complete"] for pid in ids))
+
+
 def queue_status(connection, counts=None):
     selection = _selection(connection)
     ids = selection.get("project_ids", [])
@@ -80,7 +90,10 @@ def queue_status(connection, counts=None):
     current, state, batch = pending[0] if pending else (None, "completed" if ids else "idle", None)
     if state == "running" and not batch and _review_needed(connection, current):
         state = "blocked"
-    return {"project_ids": ids, "current_project_id": current, "completed": len(ids) - len(pending), "state": state}
+    result = {"project_ids": ids, "current_project_id": current, "completed": len(ids) - len(pending), "state": state}
+    if not current and _proof_pending(connection, selection):
+        result.update(proofread_pending=True, proofread_paused=bool(selection.get("paused")))
+    return result
 
 
 def queue_edit(connection, req):
@@ -100,11 +113,13 @@ def queue_edit(connection, req):
         if (not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i.strip() for i in ids)
                 or len(set(ids)) != len(ids)):
             raise ProjectError("invalid_request", "Select an ordered, nonempty list of distinct project IDs")
-        if current:
+        if current or _proof_pending(connection, selection):
             raise ProjectError("queue_active", "Stop the current queue before replacing it")
         for pid in ids:
             _project(connection, pid)
         selection = {"project_ids": ids}
+    elif current is None and _proof_pending(connection, selection):
+        selection["paused"] = action == "pause"
     elif current is None:
         raise ProjectError("queue_inactive", "There is no unfinished project in the queue")
     elif action == "pause":
@@ -143,6 +158,6 @@ def queue_trash_guard(connection, project_ids):
     selection = _selection(connection)
     if set(project_ids).isdisjoint(selection.get("project_ids", [])):
         return
-    if any(_pending(connection, selection)):
+    if any(_pending(connection, selection)) or _proof_pending(connection, selection):
         raise ProjectError("queue_active", "Stop the queue before trashing a selected project")
     _save(connection, {})

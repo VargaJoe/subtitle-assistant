@@ -31,14 +31,16 @@ class WorkflowOperations:
             operations, metrics = Counter(), Counter()
             for op, raw in db.execute("SELECT operation, stats_json FROM workflow_steps WHERE run_id=?", (row[0],)):
                 operations[op] += 1
-                metrics.update({k: v for k, v in json.loads(raw).items() if type(v) is int})
+                metrics.update({k: v for k, v in json.loads(raw).items() if type(v) is int and
+                                k not in ("base_revision", "verified_revision", "part", "parts")})
             return {"run_id": row[0], "operations": dict(operations), "metrics": dict(metrics),
                     "resumptions": operations["resume"], "reported_workarounds": metrics["workarounds"],
                     "reported_retries": metrics["retries"]}
 
 
     def start_workflow(self, request):
-        _require(request, (), ("request_id", "source", "project_ids", "parts", "rules", "actor"))
+        _require(request, (), ("request_id", "source", "project_ids", "parts", "rules", "actor", "proofread"))
+        _check(type(request.get("proofread", False)) is bool, "Use a boolean proofreading flag")
         _check(not ("source" in request and "project_ids" in request), "Choose a source or a selection")
         rid = _request_id(request.get("request_id"))
         parts = request.get("parts", 3)
@@ -69,7 +71,8 @@ class WorkflowOperations:
             selected = ids if ids is not None else queue["project_ids"]
             _check(selected, "Select a nonempty queue first", "queue_inactive")
             prior = _active(db)
-            if prior and prior["project_ids"] == queue["project_ids"] and queue["state"] != "completed":
+            if (prior and prior["project_ids"] == queue["project_ids"]
+                    and (queue["state"] != "completed" or queue.get("proofread_pending"))):
                 raise ProjectError("workflow_active", "Resume the active run", {"run_id": prior["run_id"]})
             if selected != queue["project_ids"]:
                 _library(db, rid, "queue", project_ids=selected)
@@ -77,8 +80,11 @@ class WorkflowOperations:
                 _seed(db, rid, selected, rules, actor)
             run = "run_" + uuid.uuid4().hex
             db.execute("UPDATE workflows SET active=0 WHERE active=1")
+            options = {"parts": parts}
+            if request.get("proofread"):
+                options["proofread"] = True
             db.execute("INSERT INTO workflows VALUES (?,?,?,?,1)",
-                       (run, _json(selected), _json({"parts": parts}), _now()))
+                       (run, _json(selected), _json(options), _now()))
             _step(db, req, run, None, "start", projects=len(selected), shared_rules=len(rules),
                   import_id=child if "source" in request else None)
             return _status(db)
@@ -115,7 +121,17 @@ class WorkflowOperations:
                 for key in ("zip_path", "manifest_path", "report_path", "zip_sha256", "zip_request_id"):
                     if key in delivery:
                         state[key] = delivery[key]
-                missing = next((i for i in delivery["items"] if i["translated"] and not i["file_ready"]), None)
+                pending = [i for i in delivery["items"] if i.get("reason") == "proofread_required"]
+                if state.get("proofread"):
+                    state["proofread_completed"] = sum(i.get("proofreading", {}).get("complete", False)
+                                                       for i in delivery["items"])
+                if pending and state["state"] == "completed":
+                    state.update(phase="proofreading", state="running", next="proofread.packet",
+                                 proofread_index=delivery["items"].index(pending[0]) + 1,
+                                 proofread_project_id=pending[0]["project_id"])
+                    return state
+                missing = next((i for i in delivery["items"] if i["translated"] and not i["file_ready"]
+                                and i["reason"] != "proofread_required"), None)
                 if missing:
                     state.update(phase="export", state="running", export_project_id=missing["project_id"],
                                  reason=missing["reason"], next="workflow.resume")
@@ -308,6 +324,8 @@ def _status(db, run_id=None):
                     reason="selection_changed", next="workflow.start")
     pid = queue["current_project_id"]
     if not pid:
+        if queue.get("proofread_paused"):
+            return dict(result, state="paused", phase="proofreading", reason="queue_paused", next="library.edit")
         return dict(result, phase="finished", next="delivery.status")
     project = _project(db, pid)
     job = job_info(db, project)

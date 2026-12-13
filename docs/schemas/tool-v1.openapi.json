@@ -3,7 +3,7 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "Subtitle Assistant local agent API",
-    "version": "1.4",
+    "version": "1.5",
     "description": "Model-free local transport over the shared project service (storage schema 5). Start with the CLI api serve command and read the actual endpoint/token from the workspace api-connection.json. The token is a local workspace credential; agent/actor labels are attribution data. No model SDK, OAuth or remote server is involved."
   },
   "servers": [

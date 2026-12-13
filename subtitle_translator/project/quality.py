@@ -9,6 +9,7 @@ from ..formatting import format_subtitle_texts
 from .common import _hash, _json, _page, _project
 from .errors import ProjectError
 from .grouping import mapping_errors, partial_styles, profiles, speaker_labels, translation_units
+from .hungarian import is_hungarian, translated_role
 from .library import _check, _label, _node_map, _order, _pair, _path
 from .story import GLOSSARY, _contains, glossary_checks, glossary_identity, load_records, relevant
 from .translation import _entries, _final, _public_entry, _require, _stale_reasons
@@ -156,7 +157,7 @@ def _speed_notes(side, metrics, limits):
                dict(exceeded=cause, metrics=metrics, limits=limits))
 
 
-def _wording(source, target, records, row, hungarian):
+def _wording(source, target, records, row, hungarian, english):
     if not target:
         return
     if (source.casefold() == target.casefold() and row["translation_state"] != "intentionally_preserved"
@@ -170,8 +171,14 @@ def _wording(source, target, records, row, hungarian):
     before, after = speaker_labels(source), speaker_labels(target)
     names = {name.casefold(): {form.casefold() for form in (r["value"], *r.get("forms", []))}
              for r in records if r["kind"] in GLOSSARY for name in (r["key"], *r.get("aliases", []))}
-    if before and len(before) == len(after) and any(
-            b.casefold() not in names.get(a.casefold(), {a.casefold()}) for a, b in zip(before, after)):
+
+    def matches(a, b):
+        a, b = a.casefold(), b.casefold()
+        if a in names:
+            return b in names[a]
+        return a == b or (hungarian and english and translated_role(a, b))
+
+    if before and len(before) == len(after) and any(not matches(a, b) for a, b in zip(before, after)):
         yield ("speaker_mismatch", "advisory", "Ellenőrizd a beszélők nevét és sorrendjét.",
                dict(source_labels=before, target_labels=after))
     for rule in records:
@@ -188,7 +195,7 @@ def _wording(source, target, records, row, hungarian):
                        dict(rule=rule, observed=(formal if value.startswith("tegez") else familiar).group()))
 
 
-def _unit_notes(unit, records):
+def _unit_notes(unit, records, hungarian):
     result = defaultdict(list)
     members = unit["source_entries"]
     first = members[0]["entry_id"]
@@ -205,7 +212,7 @@ def _unit_notes(unit, records):
             result[note["entry_id"]].append((note["code"], "advisory",
                 "Ellenőrizd, hogy a kiemelés ugyanazt a mondatrészt jelöli-e.", {"unit_id": unit["unit_id"]}))
         target = " ".join(_plain(e["target_text"]) for e in members)
-        for note in glossary_checks(records, unit, target):
+        for note in glossary_checks(records, unit, target, "hu" if hungarian else ""):
             rule = next(r for r in records if r["id"] == note["record_id"])
             affected = next((e["entry_id"] for e in members
                              if _contains(e["source_text"], [rule["key"], *rule.get("aliases", [])])), first)
@@ -277,9 +284,12 @@ def _findings(db, project, limits, references):
     context = load_records(db, pid)
     decisions, notes = _records_for_review(db, pid)
     boundaries = _boundaries(db, pid)
+    pair = _pair(project)
+    english = re.split("[-_]", pair[0], maxsplit=1)[0] in ("en", "eng", "english", "angol")
+    hungarian = is_hungarian(pair[1])
     for unit in translation_units(pid, [_public_entry(e) for e in entries]):
         records = relevant(context, unit)
-        indexed = _unit_notes(unit, records)
+        indexed = _unit_notes(unit, records, hungarian)
         for row, profile in zip(unit["source_entries"], unit["formatting"]):
             eid, index = row["entry_id"], row["ordinal"] - 1
             entry = entries[index]
@@ -295,8 +305,8 @@ def _findings(db, project, limits, references):
                                    dict(stale_reasons=cue["stale_reasons"], state=row["translation_state"])))
             for side in ("source", "target"):
                 checks.extend(_speed_notes(side, cue[side + "_metrics"], limits))
-            checks.extend(_wording(source, target, records, row, _pair(project)[1].startswith(("hu", "magyar"))))
-            reference = references.get((_pair(project), _similarity_key(source)))
+            checks.extend(_wording(source, target, records, row, hungarian, english))
+            reference = references.get((pair, _similarity_key(source)))
             if reference and reference["entry_id"] != eid and (
                     not target or _similarity_key(reference["target_text"]) != _similarity_key(row["target_text"])):
                 comparison = "Azonos párbeszéd más fordítással." if target else "Ehhez a párbeszédhez már van fordítás."

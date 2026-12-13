@@ -1,10 +1,11 @@
 // The server owns review scope, impact previews, readiness and file integrity.
 // Keep correction drafts and view state separate from the single-cue editor.
 const $=id=>document.getElementById(id);
-const phases={idle:"Várakozás",context:"Kontextuselemzés",translation:"Fordítás",validation:"Ellenőrzés",
+const phases={idle:"Várakozás",context:"Kontextuselemzés",translation:"Fordítás",validation:"Ellenőrzés",proofreading:"Független lektorálás",
   export:"Célfájlok",package:"Csomagolás",finished:"Elkészült",blocked:"Beavatkozás szükséges"};
 const levels={blocking:"Blokkoló hiba",advisory:"Észrevétel",video:"Videós minta"};
 const reasons={translation_incomplete:"Hiányos fordítás",missing_translation:"Hiányzó fordítás",
+  proofread_required:"Független lektorálásra vár",independent_reviewer_required:"Másik lektor szükséges",
   stale_translation:"Elavult fordítás",review_required:"Ellenőrzés szükséges",formatting_review:"Ellenőrizd a formázást",
   source_integrity_error:"Sérült eredeti",file_missing:"Hiányzó célfájl",file_stale:"Elavult célfájl",
   file_changed:"A célfájl megváltozott",receipt_mismatch:"Eltérő nyugta",quality_blocked:"Blokkoló hiba",
@@ -159,16 +160,19 @@ export function createSeason({app,operation,mutation,notify,showError,selectProj
 
   function workflow(run) {
     const section=node("section","","queue-progress");
-    section.dataset.run=JSON.stringify([run.run_id,run.state,run.phase,run.ticket,run.batch_id,run.export_project_id]);
+    section.dataset.run=JSON.stringify([run.run_id,run.state,run.phase,run.ticket,run.batch_id,run.export_project_id,
+      run.proofread,run.proofread_completed,run.proofread_index]);
     const {queue,job}=run;
-    const currentProject=project(run.current_project_id || queue?.current_project_id);
+    const currentProject=project(run.proofread_project_id || run.current_project_id || queue?.current_project_id);
     const waiting=!job?.agent_label || job.freshness === "unknown";
     const activity=job?.freshness === "stale" ? "Elavult életjel" : waiting ? "Külső agentre vár" : job.agent_label;
     section.append(node("strong",run.run_id
       ? `Teljes futás · ${run.state === "stopped" ? "Leállítva" : queueLabels[run.state] || run.state} · ${phases[run.phase] || run.phase}`
       : "Nincs aktív teljes futás"));
     if (currentProject) section.append(note("Aktuális felirat · "+currentProject.name));
-    if (run.run_id) section.append(note(`${run.completed} / ${run.project_ids.length} kész · ${run.run_id}`));
+    if (run.run_id) section.append(note(`${run.completed} / ${run.project_ids.length} fordítás kész · ${run.run_id}`));
+    if (run.proofread && run.proofread_completed != null)
+      section.append(note(`Független lektorálás · ${run.proofread_completed} / ${run.project_ids.length} felirat kész`));
     if (job) {
       const last=job.last_seen ? new Date(job.last_seen*1000).toLocaleString("hu-HU") : "Még nincs életjel";
       section.append(note(`${activity} · ${stateLabels[job.state] || job.state} · ${last}`),
@@ -215,9 +219,23 @@ export function createSeason({app,operation,mutation,notify,showError,selectProj
       const tools=bar(action("Fordítási sor kezelése",()=>{dialog.close();openQueue();}),action("Frissítés",()=>show("delivery")));
       if (!run.run_id || ["completed","stopped","idle"].includes(run.state)) {
         const adopt=!["completed","idle"].includes(queue.state);
+        const label=node("label","","queue-choice"), check=node("input","");
+        check.type="checkbox"; check.id="require-proofread";
+        label.append(check," Független lektorálás a letöltés előtt");
+        tools.prepend(label);
         tools.prepend(action(adopt ? "Futás indítása a meglévő sorral" : "Futás indítása a kijelöléssel",()=>{
-          if (!locked()) mutation("season","/api/v1/operations","workflow.start",adopt ? {} : {project_ids});
+          const args=adopt ? {} : {project_ids};
+          if (check.checked) args.proofread=true;
+          if (!locked()) mutation("season","/api/v1/operations","workflow.start",args);
         },true));
+      }
+      if (run.run_id && !run.proofread && run.state !== "stopped" &&
+          JSON.stringify(run.project_ids) === JSON.stringify(project_ids)) {
+        const start=action("Független lektorálás kérése",()=>{
+          if (!locked()) mutation("season","/api/v1/operations","proofread.start",{run_id:run.run_id});
+        });
+        start.id="start-proofread";
+        tools.append(start,note("A kijelölt futás letöltései a lektorálás befejezéséig szünetelnek. Külön külső agent szükséges."));
       }
       const item=project(run.current_project_id);
       if (item) tools.append(action("Aktuális felirat",()=>jump(item.project_id)));
@@ -276,6 +294,31 @@ export function createSeason({app,operation,mutation,notify,showError,selectProj
     } catch (error) { if (valid(token)) {message("");report(error);} }
   }
 
+  async function proofChanges(p,cursor=null) {
+    const token=++ticket;
+    message("A lektori javítások betöltése…");
+    try {
+      const request={project_id:p.project_id,limit:30};
+      if (cursor) request.cursor=cursor;
+      const result=await operation("proofread.changes",request);
+      if (!valid(token)) return;
+      const tools=bar(action("Vissza a futáshoz",()=>show("delivery")));
+      if (cursor) tools.append(action("Előző oldal",()=>proofChanges(p,String(Math.max(0,Number(cursor)-30)))));
+      if (result.next_cursor) tools.append(action("Következő oldal",()=>proofChanges(p,result.next_cursor)));
+      body.replaceChildren(tools,node("h2",`${p.name} · ${result.total} lektori javítás`));
+      for (const edit of result.items) {
+        const row=card();
+        row.append(node("strong",`${edit.ordinal}. jelzés · ${formatTimestamp(edit.start_ms)} · ${edit.actor}`),
+          note(`${edit.reason} · ${edit.reviewed_revision}. változat`),paragraph(edit.source_text),
+          comparison(edit.before_text,edit.after_text,"Lektorálás előtt","Lektorálás után"),
+          action("Ugrás a jelzésre",()=>jump(edit.project_id,edit.entry_id)));
+        body.append(row);
+      }
+      message(result.total ? "" : "A változat megváltozott. Frissítsd a futást.");
+      dialog.scrollTop=0;
+    } catch (error) { if (valid(token)) { message("");report(error); } }
+  }
+
   function renderDownloads(state) {
     const section=node("section","","library-section");
     section.id="season-downloads";
@@ -293,8 +336,14 @@ export function createSeason({app,operation,mutation,notify,showError,selectProj
       info.append(node("strong",`${index+1}. ${p.name} · ${p.revision}. változat`),
         note([p.translated ? "Fordítás kész" : "Fordítás folyamatban",p.file_ready ? "Aktuális célfájl" : p.target_ready ? "Exportálható" : "Ellenőrizendő",
           reason(p.reason)].filter(Boolean).join(" · ")));
+      const proof=p.proofreading;
+      if (proof) info.append(note(proof.complete
+        ? `Lektorálva · ${proof.entries} jelzés · ${proof.changes} javítás · 30 karakter/mp felett ${proof.before.high_cps} → ${proof.after.high_cps}`
+        : `Lektorált szakaszok száma · ${proof.reviewed_parts.length}`));
       for (const key of ["variant","sha256"]) if (p[key]) info.append(node("small",p[key]));
-      record.append(info,bar(button,action("Megnyitás",()=>jump(p.project_id))));
+      const actions=bar(button,action("Megnyitás",()=>jump(p.project_id)));
+      if (proof?.changes) actions.prepend(action("Lektori javítások",()=>proofChanges(p)));
+      record.append(info,actions);
       section.append(record);
     }
     body.append(section);
@@ -637,6 +686,8 @@ export function createSeason({app,operation,mutation,notify,showError,selectProj
       if (!url) throw new Error("Nincs érvényes letöltési nyugta. Frissítsd a kijelölést.");
       download(url);
       summary="Az ellenőrzött letöltés elindult.";
+    } else if (name === "proofread.start") {
+      summary="A lektorálás bekapcsolva. A teljes fordítást egy másik agentnek kell ellenőriznie.";
     } else if (name === "workflow.start") {
       summary="A futás elindult. A fordításhoz külső agent szükséges.";
     } else if (args.action === "corrections") {

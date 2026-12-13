@@ -65,6 +65,8 @@ def _verified(path, sha256):
 
 
 def _metadata(db, ids):
+    from .proofread import configured, proof_state
+    config = configured(db)
     nodes = _node_map(db)
     items, placements = [], []
     for pid in ids:
@@ -75,6 +77,9 @@ def _metadata(db, ids):
         item = {key: project[key] for key in ("project_id", "name", "revision", "context_revision", "source_sha256",
                                                "source_language", "target_language", "entry_count")}
         item.update(variant=row["variant"] or "", sdh=None if row["sdh"] is None else bool(row["sdh"]))
+        proof = proof_state(db, item, config)
+        if proof:
+            item["proofreading"] = proof
         item["snapshot"] = _digest(item)
         items.append(item)
         placements.append([row["position"], [(n["id"], n["position"], n["name"], n["number"])
@@ -97,6 +102,8 @@ def _export_receipt(db, export_id, item, path, sha256):
     if not row or row["operation"] != "project.export" or row["state"] != "completed":
         return False
     result = json.loads(row["result_json"])
+    # Older receipts predate two-row reflow. Their bytes are still verifiable.
+    item["layout_version"] = result.get("layout_version", 1)
     return all(result.get(k) == item[k] for k in ("project_id", "revision", "entry_count")) and (
         result.get("variant") == "target" and result.get("sha256") == sha256 and Path(result["path"]).name == path.name)
 
@@ -153,7 +160,8 @@ def _audit(db, pid, cache=None):
 def _verify_target(db, item, raw, thresholds=None):
     """Compare the actual file to the final display text and current (possibly corrected) times."""
     entries = _entries(db, item["project_id"])
-    formatted = format_subtitle_texts([e["target_text"] for e in entries])
+    formatted = format_subtitle_texts([e["target_text"] for e in entries],
+                                      target_line_count=1 if item.get("layout_version") == 1 else None)
     parsed = parse_source(raw)
     expected = [(e["ordinal"], e["source_index"], e["start_ms"], e["end_ms"], text)
                 for e, text in zip(entries, formatted)]
@@ -219,6 +227,8 @@ def _summary_item(db, item, filename, quality, readability):
     fields = ("project_id", "revision", "context_revision", "source_sha256", "sha256", "request_id", "export_id",
               "source_language", "target_language", "sdh", "entry_count")
     result = {key: item[key] for key in fields}
+    if "proofreading" in item:
+        result["proofreading"] = item["proofreading"]
     result.update(filename=filename, variant=re.sub(r"[^\w-]+", "-", item["variant"])[:24],
                   receipt_state="completed", checks=["archived_bytes", "original_entries", "reviewed_targets",
                                                      "receipt", "sha256", "cue_order", "times", "formatted_text"],
@@ -228,6 +238,20 @@ def _summary_item(db, item, filename, quality, readability):
     return result
 
 
+def _proof_summary(items):
+    proofs = [item["proofreading"] for item in items if item.get("proofreading", {}).get("complete")]
+    if not proofs:
+        return None
+    result = {key: sum(p[key] for p in proofs)
+              for key in ("entries", "changes", "parts", "passes", "checked_entries", "reviewed_sections")}
+    for key in ("before", "after", "reasons"):
+        counts = Counter()
+        for proof in proofs:
+            counts.update(proof[key])
+        result[key] = dict(counts)
+    return dict(projects=len(proofs), **result)
+
+
 def _human_report(manifest):
     lines = ["Feliratok átadási jelentése", "",
              f"{len(manifest['items'])} felirat, {manifest['entry_count']} időzített jelzés.",
@@ -235,6 +259,14 @@ def _human_report(manifest):
              "A ZIP fájllistája, CRC-je és az egyes fájlok SHA-256 lenyomata egyezik.",
              f"ZIP SHA-256  {manifest['zip_sha256']}",
              "A felülvizsgálati jelölések a tárolt döntéseket mutatják. Videós ellenőrzést a rendszer nem igazol."]
+    proofed = manifest.get("proofreading")
+    if proofed:
+        lines += [f"Független lektorálás · {proofed['projects']} felirat, {proofed['entries']} jelzés, "
+                  f"{proofed['changes']} javítás.",
+                  "Azonos tördeléssel, lektorálás előtt és után"]
+        for field, name in (("cps", "20 karakter/mp felett"), ("high_cps", "30 karakter/mp felett"),
+                            ("long_line", "42 karakternél hosszabb sorral"), ("extra_lines", "Két sornál több")):
+            lines.append(f"{name} · {proofed['before'][field]} → {proofed['after'][field]}")
     run = manifest["run"]
     if run:
         lines += [f"Folytatások {run['resumptions']}, jelzett újrapróbálások {run['reported_retries']}, "
@@ -278,6 +310,9 @@ class DeliveryOperations:
             item.update(translated=translated, target_ready=False, file_ready=False, reason="translation_incomplete")
             if not translated:
                 continue
+            if not item.get("proofreading", {}).get("complete", True):
+                item["reason"] = "proofread_required"
+                continue
             item["reason"] = _file_status(db, self.store, item)
             if progress_only:
                 item["target_ready"] = True if item["file_ready"] else None
@@ -310,6 +345,8 @@ class DeliveryOperations:
                 prior = _receipt(db, rid, operation, payload)
                 status = self._delivery_status(db, ids, True)
                 _check(snapshot == status["snapshot"], "Refresh delivery status", "revision_conflict")
+                _check(not any(i["reason"] == "proofread_required" for i in status["items"]),
+                       "Complete independent review before delivery", "proofread_required")
                 if prior and prior["state"] == "completed":
                     saved = json.loads(prior["result_json"])
                     current = status.get("zip_request_id") if kind == "zip" else status["items"][0].get("request_id")
@@ -405,6 +442,8 @@ class DeliveryOperations:
                         request_id=rid, snapshot=snapshot, project_ids=ids, items=summaries, zip_sha256=_hash(archive),
                         checks=["selection", "directory", "crc", "member_sha256"], video_verification="not_confirmed",
                         entry_count=sum(i["entry_count"] for i in summaries), run=run)
+        if proof := _proof_summary(summaries):
+            manifest["proofreading"] = proof
         report = _human_report(manifest)
         machine = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
         with db:
@@ -470,6 +509,11 @@ class DeliveryOperations:
                            "ZIP member or revision mismatch", "delivery_validation_failed")
                     quality = _audit(db, pid, cache)
                     actual = _verify_target(db, item, target, quality["thresholds"])
+                    if "proofreading" in item:
+                        _check(saved.get("proofreading") == item["proofreading"]
+                               and item["proofreading"]["entries"] == item["entry_count"]
+                               and item["proofreading"]["after"] == actual["exported"],
+                               "Independent review no longer matches this export", "delivery_validation_failed")
                     for side in measurements:
                         measurements[side].update(actual[side])
                     counts["changed_by_formatting"] += actual["changed_by_formatting"]
@@ -484,10 +528,13 @@ class DeliveryOperations:
                     _check(unique == total == item["entry_count"], "Cue identity mismatch", "delivery_validation_failed")
                     counts["distinct_ids"] += unique
             _check(counts["entries"] == manifest["entry_count"], "Unexpected cue count", "delivery_validation_failed")
+            proof = _proof_summary(live["items"])
+            _check(proof == manifest.get("proofreading"), "Review summary mismatch", "delivery_validation_failed")
             return dict(run_id=state["run_id"], project_ids=ids, files=len(ids), original_folder_verified=external is not None,
                         zip_path=live["zip_path"], manifest_path=live["manifest_path"], report_path=live["report_path"],
                         zip_sha256=live["zip_sha256"], verified=True, findings=dict(findings), reviews=dict(decisions),
-                        counts=dict(counts), readability=measurements, run=manifest["run"], video_verification="not_confirmed")
+                        counts=dict(counts), readability=measurements, run=manifest["run"], video_verification="not_confirmed",
+                        **({"proofreading": proof} if proof else {}))
 
     def delivery_download(self, request, *, receipt_id=None):
         _require(request, ("kind", "project_ids", "snapshot"))

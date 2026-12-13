@@ -1,8 +1,8 @@
 """Dependency-free display-row wrapping, separate from source serialization.
 
-Wrapping never moves text between subtitle cues. Existing physical lines remain
-boundaries, including dialogue/speaker lines. Well-nested inline HTML keeps its
-original scope: an active tag is closed/reopened only at a new display row.
+Wrapping never moves text between subtitle cues. The default layout preserves
+fitting one- and two-row cues and tries to avoid extra rows within a speaker's
+turn. An active inline tag is closed/reopened only at a new display row.
 """
 
 from bisect import bisect_left
@@ -22,6 +22,24 @@ _VOID_TAGS = frozenset({
     "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
     "meta", "param", "source", "track", "wbr",
 })
+
+# The layout and the source-to-target mapping check must agree about which
+# line starts signal a speaker change, including a label on its own row.
+MARKERS = re.compile(r"(?m)^\s*[-–—•]\s*")
+SPEAKER_LABEL = re.compile(
+    r"(?m)^[ \t]*[-–—•]?[ \t]*([^\W\d_][\w .’'\-]{0,40}):(?=[ \t]+\S|[ \t]*\r?\n[ \t]*\S|[^\W\d_])")
+LYRIC = re.compile(r"(?m)^[ \t]*\*(?!\*)[^\n*]+\*[ \t]*$")
+
+
+def _speaker_matches(text):
+    return (match for match in SPEAKER_LABEL.finditer(text)
+            if all(not part[0].islower() for part in match[1].split())
+            and (text[match.end()].isspace() or match[1].isupper()))
+
+
+def speaker_labels(text):
+    """Prefer a name/role label over an ordinary sentence containing a colon."""
+    return [match[1].strip() for match in _speaker_matches(text)]
 
 
 @dataclass(frozen=True)
@@ -56,6 +74,49 @@ def _tokens(paragraph, normalize_spaces):
                     break
                 del result[index]
     return result
+
+
+def _line_markers(text):
+    """Offsets stay comparable when a space is exchanged for a line break."""
+    return ([match.start() for match in MARKERS.finditer(text)],
+            [match.span() for match in _speaker_matches(text)],
+            [match.span() for match in LYRIC.finditer(text)],
+            [match.start() for match in re.finditer(r"(?m)^[♪♫\[(]", text)])
+
+
+def _two_row_layout(lines, max_length):
+    """Try replacing soft breaks before wrapping each physical line separately."""
+    widths = [sum(token.width for token in line) for line in lines]
+    if (not all(widths) or (len(lines) <= 2 and max(widths) <= max_length)
+            or sum(widths) + len(lines) - 2 > 2 * max_length):
+        return None
+
+    tokens = []
+    for line in lines:
+        if tokens:
+            tokens.append(_Atom("\n", 1, True))
+        tokens.extend(line)
+    original = "".join(unescape(t.raw) for t in tokens if t.width)
+    flat = original.replace("\n", " ")
+    markers = _line_markers(original)
+    # Keep a sound description or bracketed role intact. A multi-word speaker
+    # label is covered by the same marker check as the translation validator.
+    sounds = [m.span() for m in re.finditer(r"\[[^\]]+\]|\([^)]+\)", flat)]
+    # Try a retained boundary first (for instance between names in credits),
+    # then the most balanced rows. Never cut a word or a decoded entity.
+    candidates, offset = [], 0
+    for index, token in enumerate(tokens):
+        remaining = len(flat) - offset - 1
+        if token.space and max(offset, remaining) <= max_length:
+            candidates.append((token.raw != "\n", abs(offset - remaining), offset, index))
+        offset += token.width
+    for _, _, offset, split in sorted(candidates):
+        if any(start < offset < end for start, end in sounds):
+            continue
+        if _line_markers(flat[:offset] + "\n" + flat[offset + 1:]) == markers:
+            tokens = [_Atom(" ", 1, True) if t.raw == "\n" else t for t in tokens]
+            return tokens, [(0, split), (split + 1, len(tokens))]
+    return None
 
 
 def _word_ranges(tokens, max_length, method, target_line_count):
@@ -170,6 +231,8 @@ def format_subtitle_texts(
 
     ``target_line_counts`` supplies optional legacy row-count hints per cue,
     overriding the shared ``target_line_count``. Its length must match ``texts``.
+    Unhinted even wrapping can replace soft breaks to avoid a third row.
+    Blank lines and speaker changes stay fixed.
     """
     texts = list(texts)
     hints = ([target_line_count] * len(texts) if target_line_counts is None else
@@ -182,12 +245,17 @@ def format_subtitle_texts(
     method = method if method in {"word", "char"} else "even"
     for text, cue_hint in zip(texts, hints):
         paragraphs = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+        lines = [_tokens(p.strip(), normalize_spaces=method != "char") for p in paragraphs]
+        if method == "even" and cue_hint is None and (len(lines) > 1 or len(text) > max_length):
+            layout = _two_row_layout(lines, max_length)
+            if layout:
+                result.append("\n".join(_render_rows(*layout, scope)))
+                continue
         rows = []
-        for paragraph in paragraphs:
-            if not paragraph.strip():
+        for tokens in lines:
+            if not tokens:
                 rows.append("")
                 continue
-            tokens = _tokens(paragraph.strip(), normalize_spaces=method != "char")
             hint = cue_hint if len(paragraphs) == 1 else None
             ranges = (_char_ranges(tokens, max_length) if method == "char" else
                       _word_ranges(tokens, max_length, method, hint))

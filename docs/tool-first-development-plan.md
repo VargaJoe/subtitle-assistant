@@ -1,6 +1,8 @@
 # Subtitle Assistant — eszközközpontú fejlesztési terv
 
-2026-12-13. Az M3 és M7b után a [projektkönyvtár](project-library.hu.md) támogatja a meglévő projektek szerkesztését, filmgyűjtemények és évadok kezelését, az élő közös kontextust és a sorrendben végzett agentes fordítást. Az [1.4-es szerződés](tool-v1-contract.md) az 5-ös munkatérsémát használja. Az [M4 útmutató](workflow-m4.md) a beépített teljes folyamatot írja le. Az [M4 mind a 28 feladata](season-workflow-tasks.hu.md) elkészült. Az [átvételi jegyzőkönyv](m4-acceptance.hu.md) tartalmazza a 20 részes valós évad 18 788 bejegyzésének visszaellenőrzését, az 1.3-as kimenettel való összehasonlítást, a felügyelt filmgyűjtemény próbáját és a nyitott videós ellenőrzést.
+2026-12-14. Az M4.1 bevezeti a [független lektorálást](workflow-m4.md#independent-proofreading) az 1.5-ös API-val, változatlan 5-ös munkatérben. A [mérési jegyzőkönyv](m41-acceptance.hu.md) azonos kiinduló fordítással mutatja be az új tördelést és a lektori döntések hatását.
+
+2026-12-13. Az M3 és M7b után a [projektkönyvtár](project-library.hu.md) támogatja a meglévő projektek szerkesztését, filmgyűjtemények és évadok kezelését, az élő közös kontextust és a sorrendben végzett agentes fordítást. Az 1.4-es szerződés az 5-ös munkatérsémát használja. Az [M4 útmutató](workflow-m4.md) a beépített teljes folyamatot írja le. Az [M4 mind a 28 feladata](season-workflow-tasks.hu.md) elkészült. Az [átvételi jegyzőkönyv](m4-acceptance.hu.md) tartalmazza a 20 részes valós évad 18 788 bejegyzésének visszaellenőrzését, az 1.3-as kimenettel való összehasonlítást, a felügyelt filmgyűjtemény próbáját és a nyitott videós ellenőrzést.
 
 Dátum: 2026-11-16; implementációs állapot frissítve: 2026-11-18. M0/M1 mag és M2 agentes szolgáltatások elkészültek, az M7a korai GUI működő előzetese elérhető. A roundtrip eredmény az [M0/M1 pilotjelentésben](m0-m1-pilot.md), az első fordítási elfogadási állapot az [M2 pilotjelentésben](m2-agent-pilot.md), a futtatható parancsok az [agentes munkafolyamatban](agent-tool-workflow.md) találhatók. A [GUI-preview](gui-preview.md) és a teljes FBI első munkaváltozat használati elfogadása folyamatban; az M7a kilépési feltételei és a későbbi mérföldkövek még nyitottak.
 
@@ -267,6 +269,7 @@ Minden mérföldkő használható eredményt és külön ellenőrizhető kilép�
 | M3 — történet- és karakterkontextus | P0 | M2 | Tartós kontextussal és glosszáriummal fordított jelenetek |
 | M7b — kontextus- és felülvizsgálati GUI | P0 | M7a, M3 | Kontextus/glosszárium javítása, érintett fordítások követése |
 | M4 — teljes évad, filmgyűjtemény és folytatás | P0 | M3, M7a, M7b | Önállóan végigvihető, felügyelhető fordítás a felvételtől az ellenőrzött letöltésig |
+| M4.1 — független lektorálás | Elkészült | M4 | Ellenőrzött második olvasat, magyar nyelvi jelzések, tördelés, összehasonlítás |
 | Következő bővítés kiválasztása | Döntési pont | M4 és a közös GUI pilotja | OAuth, képkockák és STT aktuális hasznának összevetése |
 | M5 — OAuth megvalósíthatósági próbák | Későbbi, sorrend nyitott | Döntési pont után, ha az OAuth következik | Külön valós Codex- és SuperGrok-modellhívás eredménye |
 | M6 — önálló OAuth-fordítás | Későbbi, sorrend nyitott | M5 adott providerének sikere | Beépített providerek ugyanazzal a csomagszerződéssel, GUI-s kapcsolati nézettel |

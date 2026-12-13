@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:subtitle-assistant:tool:v1",
-  "title": "Subtitle Assistant API 1.4 / storage schema 5 contracts",
+  "title": "Subtitle Assistant API 1.5 / storage schema 5 contracts",
   "description": "Model-free CLI and loopback HTTP contracts for projects, libraries, translation and context. The root validates response envelopes. Use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
   "oneOf": [
     {
@@ -243,7 +243,7 @@
           "const": true
         },
         "api_version": {
-          "const": "1.4"
+          "const": "1.5"
         },
         "request_id": {
           "anyOf": [
@@ -282,7 +282,7 @@
           "const": false
         },
         "api_version": {
-          "const": "1.4"
+          "const": "1.5"
         },
         "request_id": {
           "anyOf": [
@@ -1570,7 +1570,13 @@
         "workflow.resume",
         "workflow.draft",
         "workflow.analyze",
-        "workflow.verify"
+        "workflow.verify",
+        "proofread.start",
+        "proofread.status",
+        "proofread.packet",
+        "proofread.check",
+        "proofread.submit",
+        "proofread.changes"
       ]
     },
     "OperationRequest": {
@@ -2279,6 +2285,102 @@
               "$ref": "#/$defs/WorkflowVerifyArguments"
             }
           }
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.start"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadStartArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.status"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadStatusArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.packet"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadPacketArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.check"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadCheckArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.submit"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadSubmitArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "proofread.changes"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ProofreadChangesArguments"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2295,7 +2397,7 @@
       ],
       "properties": {
         "api_version": {
-          "const": "1.4"
+          "const": "1.5"
         },
         "schema_version": {
           "const": 5
@@ -2373,6 +2475,9 @@
             },
             "workspace_recovery": {
               "const": true
+            },
+            "independent_proofreading": {
+              "const": true
             }
           },
           "additionalProperties": false
@@ -2392,7 +2497,7 @@
           "const": "subtitle-assistant"
         },
         "api_version": {
-          "const": "1.4"
+          "const": "1.5"
         },
         "instance_id": {
           "type": "string",
@@ -3803,6 +3908,9 @@
         },
         "request_id": {
           "$ref": "#/$defs/MutationRequestId"
+        },
+        "proofread": {
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -4833,6 +4941,178 @@
         "folder": {
           "type": "string",
           "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadStartArguments": {
+      "type": "object",
+      "required": [
+        "run_id"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadStatusArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadPacketArguments": {
+      "type": "object",
+      "required": [
+        "actor",
+        "index",
+        "part"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadCheckArguments": {
+      "type": "object",
+      "required": [
+        "actor",
+        "index",
+        "part",
+        "ticket",
+        "answer"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadSubmitArguments": {
+      "type": "object",
+      "required": [
+        "actor",
+        "index",
+        "part",
+        "ticket",
+        "answer",
+        "reviewed"
+      ],
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{32}$"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "reviewed": {
+          "const": true
+        },
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProofreadChangesArguments": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "cursor": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
+        },
+        "reason": {
+          "enum": [
+            "speed",
+            "lines",
+            "sense",
+            "voice",
+            "term",
+            "style",
+            "sdh",
+            "typo"
+          ]
         }
       },
       "additionalProperties": false

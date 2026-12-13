@@ -45,7 +45,7 @@ invent plot or character facts.
 
 ## Film collections, seasons and ordered work
 
-Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.4 and schema 5.
+Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.5 and schema 5.
 For a full selection use collection plan, workflow start, workflow status and
 workflow packet. Analyze the source, save shared decisions once and record the
 story and cited scenes. Read each translation packet with its stored context.
@@ -75,6 +75,24 @@ Shared decisions are read-only in a subtitle. Resolve them via the unit's
 local. Promote only explicitly approved decisions to the correct library node
 and language pair, excluding local cue references. A series glossary copy is
 independent of this live inheritance.
+
+## Independent proofreading
+
+When proofreading is requested, set `proofread: true` in the workflow start
+request or enable it with `proofread start --run-id ID --json` on the active
+selection. Preserve an earlier delivery by using workspace backup and restore
+to a fresh workspace for comparisons. Use a genuinely different agent from
+the translator. Labels are attribution only. Never mark your own translation
+as independently reviewed using a different label.
+
+Read [the bilingual review protocol](../../docs/workflow-m4.md#independent-proofreading).
+Check every complete unit against source, neighbors, speaker, scene, glossary,
+timing and protected text. Rephrase for 20 visible characters per second and
+two 42-character lines where possible. Retain the meaning, negations, numbers,
+names and sound cues even where a short time window makes this impossible.
+Use proofread packet, check and submit for each part. Only an explicit review
+of all cues justifies --reviewed, even for an empty answer. Reconcile uncertain
+writes. Use proofread status and changes before workflow resume and verify.
 
 ## Context and supervised revisions
 

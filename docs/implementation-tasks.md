@@ -1,5 +1,13 @@
 # Implementation Tasks
 
+## M4.1 independent proofreading — 2026-12-14
+
+- [x] Add an optional independent review stage with bilingual context, revision-bound packets, resumable sections and protected human decisions.
+- [x] Use the shared formatter to avoid unnecessary third rows and show time-based character budgets.
+- [x] Recognize common Hungarian role labels and bounded inflections without a general prefix match.
+- [x] Verify the review gate, current ZIP, before/after readability and visible change history in the service, CLI and editor.
+- [x] Compare the same 20-episode season against the prior delivery in a separate workspace. See the [M4.1 comparison](m41-acceptance.hu.md).
+
 ## Completed M4 delivery — 2026-12-13
 
 **M4 — Deliver a complete season or film collection from selection to verified download.** Track all 28 tasks in the [M4 implementation checklist and acceptance plan](season-workflow-tasks.hu.md). The [acceptance report](m4-acceptance.hu.md) covers the CLI, local API, GUI and existing single-subtitle workflow.

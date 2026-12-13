@@ -75,6 +75,17 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(call("workflow.verify", folder=tmp)["data"]["verified"])
             self.assertTrue(call("delivery.status", project_ids=state["project_ids"])["data"]["zip_ready"])
             self.assertEqual(call("review.report", project_id=state["current_project_id"])["data"]["summary"]["blocking"], 0)
+            self.assertTrue(call("proofread.start", run_id=state["run_id"])["ok"])
+            self.assertEqual(call("proofread.status")["data"]["completed"], 0)
+            fields = dict(actor="Second reader", index=1, part=1)
+            packet = call("proofread.packet", **fields)["data"]
+            answer = dict(**fields, ticket=packet["ticket"], answer="1 style Süt a nap.")
+            self.assertEqual(call("proofread.check", **answer)["data"]["changes"], 1)
+            self.assertTrue(call("proofread.submit", **answer, reviewed=True,
+                                 request_id=str(uuid.uuid4()))["data"]["complete"])
+            self.assertEqual(call("proofread.changes", reason="style")["data"]["total"], 1)
+            self.assertTrue(call("workflow.resume")["data"]["zip_ready"])
+            self.assertEqual(call("workflow.verify", folder=tmp)["data"]["proofreading"]["changes"], 1)
 
     def test_closed_library_actions(self):
         project = "prj_" + "a" * 32

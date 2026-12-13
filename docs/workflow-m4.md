@@ -1,4 +1,4 @@
-# Season and film collection workflow · API 1.4 · workspace 5
+# Season and film collection workflow · API 1.5 · workspace 5
 
 The external agent supplies the language work. One run tracks a selection, analysis sections, decisions, drafts, reviewed targets and checked downloads. The editor can supervise the same run. Opening a workspace starts no translator.
 
@@ -105,6 +105,41 @@ subtitle-assistant --workspace $work workflow verify --folder 'D:\incoming\coast
 ~~~
 
 Use the returned zip_path, report_path and manifest_path or authenticated GET /ui/delivery/{request_id}/{kind} with the current file or ZIP receipt. Kinds are file, zip, manifest and report. Any changed selection, revision, receipt or content requires a fresh check. The manifest contains counts and timestamps without dialogue. Reported retries and workarounds come from the agent's optional nonnegative retries and workarounds counters on resume. Semantic and video acceptance remain separate.
+
+## Independent proofreading
+
+Use a different agent from the original translator. The tool has no model account and cannot authenticate the person or model behind a label. It checks normalized labels against the translation, saved draft and edit authors. Relabeling the translator defeats the purpose of this check. A human can supervise through the same editor.
+
+For a new run, add `"proofread":true` alongside `source` or `project_ids` in the workflow start request. For an existing run, use the following command once. The existing selection and its translations stay in place. Old downloads no longer count as current. A separate restored workspace keeps an earlier delivery available during comparisons.
+
+~~~powershell
+subtitle-assistant --workspace $work proofread start --run-id $run --parts 3 --json
+subtitle-assistant --workspace $work proofread status --json
+~~~
+
+The workflow enters `proofreading` after translation. Each project has one-based selection and part numbers. Independent agents may read different completed subtitles concurrently. Read all parts reported by the packet. A short subtitle may have fewer parts than requested. Each packet includes whole units, scene and story context, shared rules, bilingual neighbors, timings and rendered metrics. Use JSON for timestamps and exact formatting. The compact view gives a ticket on the first line. A flag such as `!34/20` means about 34 visible characters per second and a suggested budget of 20 characters for that cue. `+lines` marks more than two display lines. The asterisk marks fixed or neighboring text.
+
+~~~powershell
+subtitle-assistant --workspace $work proofread packet --index 1 --part 1 --actor Reader --plain
+subtitle-assistant --workspace $work proofread check --index 1 --part 1 --actor Reader --ticket $ticket --answer fixes.txt --json
+subtitle-assistant --workspace $work proofread submit --index 1 --part 1 --actor Reader --ticket $ticket --answer fixes.txt --reviewed --json
+~~~
+
+Use one UTF-8 line per change with the ordinal, a reason code and the entire corrected text. Use `~` for line breaks and escape literal `~`, `|` and backslash with a backslash. Codes are `speed`, `lines`, `sense`, `voice`, `term`, `style`, `sdh` and `typo`. An empty file explicitly leaves all cues as they are. The answer can also come from standard input with `--answer -`. For example, an invented two-line correction would look like this.
+
+~~~text
+23 speed MIRA: Itt vagyok!~[csengő]
+~~~
+
+Check and submit both validate the same ticket, part, ownership, speaker markers, markup and target structure. Only submit after reviewing the entire part. The last part applies all corrections for that subtitle atomically. Previously submitted parts stay in their receipts after a restart. An intervening project edit invalidates the old assessment and tickets. Obtain new packets and recheck all parts of that subtitle. A later complete pass retains the first measurement and counts both passes in the summary.
+
+~~~powershell
+subtitle-assistant --workspace $work proofread changes --reason sense --limit 50 --json
+subtitle-assistant --workspace $work workflow resume --json
+subtitle-assistant --workspace $work workflow verify --folder $source --json
+~~~
+
+The changes list shows the source, before and after text, reviewer, revision and timestamp for each applied correction. For a repeated pass it includes prior accepted changes once the current revision is fully reviewed. Use `--project` to narrow the list and `--cursor` to page it. The ZIP manifest and verify response include proofreading coverage, edit counts and readability before and after using the same display formatter. Historical 1.4 exports retain their original rendering for byte verification. The formatters never change cue timings. A video check remains separate.
 
 ## Recovery
 
