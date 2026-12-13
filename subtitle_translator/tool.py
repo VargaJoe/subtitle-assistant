@@ -299,7 +299,13 @@ def _read_request(path):
             result[key] = value
         return result
     try:
-        text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+        if path != "-":
+            text = Path(path).read_text(encoding="utf-8-sig")
+        elif hasattr(sys.stdin, "buffer"):
+            # PowerShell can prefix piped UTF-8 JSON with a byte order mark.
+            text = sys.stdin.buffer.read().decode("utf-8-sig")
+        else:
+            text = sys.stdin.read().removeprefix("\ufeff")
         result = json.loads(text, object_pairs_hook=unique_pairs,
                             parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)))
     except (UnicodeError, ValueError) as exc:

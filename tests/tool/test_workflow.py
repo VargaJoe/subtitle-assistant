@@ -55,6 +55,20 @@ class WorkflowTests(unittest.TestCase):
     def prepare(self):
         return self.s.resume_workflow(dict(ticket=self.start()["ticket"], **self.context))
 
+    def test_collection_plan_accepts_utf8_pipes_with_and_without_bom(self):
+        folder = self.root / "Őrség"
+        folder.mkdir()
+        (folder / "Coast.S02E1.eng.sdh.srt").write_text(demo(1), encoding="utf-8")
+        request = json.dumps({**self.config, "folder": str(folder)}, ensure_ascii=False)
+        for encoding in ("utf-8-sig", "utf-8"):
+            with self.subTest(encoding=encoding):
+                result = subprocess.run(
+                    [sys.executable, "-S", "-m", "subtitle_translator.tool", "--workspace",
+                     str(self.work), "collection", "plan", "--request", "-", "--json"],
+                    input=request.encode(encoding), cwd=ROOT, capture_output=True, timeout=30)
+                self.assertEqual(0, result.returncode, result.stdout)
+                self.assertTrue(json.loads(result.stdout)["data"]["ready"])
+
     def error(self, code, method, *args):
         with self.assertRaises(ProjectError) as caught:
             method(*args)
