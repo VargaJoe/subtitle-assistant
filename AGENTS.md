@@ -17,8 +17,10 @@ error/receipt semantics, and [the development plan](docs/tool-first-development-
 for milestone scope. Use an explicit absolute `--workspace` when running outside
 the repository. The current tool supports grouped external-agent translation,
 manual edits/history, job activity/control and source/original/target/draft exports
-through JSON CLI and loopback HTTP. The supervised browser GUI has an M7a preview;
-see [GUI usage and persistence](docs/gui-preview.md). Provider OAuth remains later work.
+through JSON CLI and loopback HTTP. M3 and M7b share versioned scene and glossary
+data, targeted proposals and supervised review. See [GUI usage and persistence](docs/gui-preview.md)
+and [the context workflow](docs/agent-tool-workflow.md#context-and-proposals).
+Provider OAuth remains later work.
 The app skill/API require no MCP registration. Do not rely on unavailable
 `read_graph` or `add_observation` tools as prerequisites for using this local tool.
 

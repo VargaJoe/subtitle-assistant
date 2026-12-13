@@ -1,8 +1,9 @@
-# Feliratműhely — korai GUI
+# Feliratműhely — felügyelt szerkesztés és kontextus
 
-Az M7a előzetes felülete a közös helyi projektet kezeli. A mentések ugyanazt a
-revíziós API-t használják, mint az agent; nincs külön modellbelépés vagy MCP.
-A teljes GUI-elfogadás még nyitott, az aktuális korlátokat külön rögzítjük.
+Az M7a és M7b felülete a közös helyi projektet kezeli. A mentések ugyanazt a
+revíziós API-t használják, mint az agent. Nincs külön modellbelépés vagy MCP.
+Joe az M7a fő kézi próbáját visszaigazolta. Az M7b technikai próbája és
+[nyitott használati elfogadása](m3-m7b-pilot.md) külön követhető.
 
 ## Megnyitás és munkatér
 
@@ -13,16 +14,53 @@ A repository gyökeréből az indító elindítja vagy eléri a helyi kiszolgál
 .\Start-SubtitleAssistant.cmd
 ```
 
-Az alapmunkatér `.local/subtitle-assistant`. A jelenlegi FBI-pilot külön
-munkatérben van; annak újranyitása:
+Az alapmunkatér `.local/subtitle-assistant`. Új próbához válassz új mappát.
 
 ```powershell
-.\Start-SubtitleAssistant.cmd --workspace ".local\m7a-pilot\20261118T174200Z\workspace"
+.\Start-SubtitleAssistant.cmd --workspace ".local\context-sandbox"
 ```
 
 A munkatér útvonala az oldalsáv alján látszik. Az adatok ebben a könyvtárban,
 `workspace.sqlite3` adatbázisban maradnak; másik munkatér megnyitása másik
 projektlistát mutat. A böngésző URL-je önmagában nem indítja el a kiszolgálót.
+
+Korábbi munkatérben a **Munkatér frissítése** gombbal kérhető a 3-as séma.
+Előbb zárd be a régi klienseket. A frissítés ellenőrzött mentést készít, meglévő
+mentés esetén megáll. Ugyanahhoz a futó régi kiszolgálóhoz csatlakozva előbb
+a régi folyamatot kell leállítani a mentések befejezése után.
+
+## Egy megszólítás javítása
+
+1. A listában a szövegre kattintva rögtön a megfelelő szerkesztőmezőbe kerülsz.
+   A sorszám csak kijelöl. Az Enter a fordítást, a Shift+Enter a forrást nyitja.
+2. A **Jelenetek** alatt időrések és szöveges jelek alapján javasolt határokat
+   találsz. A **Határok szerkesztése** megnyitja a tartományt. A jelenet nem
+   vághat ketté fordítási egységet. Az időzítés érintetlen marad.
+3. A **Kontextus és glosszárium** alatt válaszd az **Új adat** vagy a
+   **Szerkesztés** gombot. A megszólításnál állítsd be a jelenet első és
+   utolsó bejegyzését, a döntést, az eredetet és a forrást. Az ismeretlen
+   beszélőt vagy címzettet hagyd üresen. A bizonyíték sorszáma a listában
+   megjelenő pozíció. A **Kérdések** alatt a következtetések is megjelennek.
+4. Mentés után az érintett sorokra kattinthatsz. A keresés tovább szűkítheti
+   a listát. A **Célzott újrafordítás előkészítése** a látható sorok teljes
+   fordítási egységeit teszi egy csomagba. Egyetlen sornál a kijelölés melletti
+   **Célzott újrafordítás** gombbal indulhatsz.
+5. A **Javaslatok** alatt látható csomagot egy külső agent veszi át a közös
+   eszközzel. Add meg neki a munkatér elérési útját és a csomagazonosítót.
+   Az előkészítés önmagában nem indít nyelvi modellt. A felület mutatja a beérkező
+   eredményt a forrás és a jelenlegi szöveg mellett.
+6. Az elfogadás az egész egységet átnézett, védett szövegként menti. Védett
+   szöveg cseréjéhez külön megerősítés kell. Az elutasítás meghagyja a jelenlegi
+   szöveget és a fennálló ellenőrzési igényt. Elavult javaslatot csak elvetni lehet.
+   A **Problémák** alatt közvetlenül is javíthatsz.
+
+A név, becenév és kifejezés más forrásalakjait és elfogadott magyar alakjait
+soronként add meg. A második részlet projektjében a **Sorozatszótár átvétele**
+átmásolja a kiválasztott azonos nyelvpárú projekt sorozatszintű szótárából az
+új tételeket. Az átvétel egyszeri. A kapcsolatokat és a jelenetszintű döntéseket
+külön kezeli a két projekt. A **Kérdések** jelzi, ha egy lefordított egységben
+az elfogadott alakok egyikét sem találja. Ilyenkor ellenőrizd a ragozást.
+A helyes változatot felveheted az alakok közé, vagy kézzel átnézheted az egységet.
 
 ## Mit jelent a Cody név?
 
@@ -66,7 +104,7 @@ nélkül; ilyenkor tartós munkaváltozatként marad meg. Az átnézettség nem 
 
 ## Mi marad meg bezárás vagy frissítés után?
 
-- A sikeresen **mentett** forrás, fordítás, időzítés, védelem, előzmény és
+- A sikeresen **mentett** kontextus, javaslat, forrás, fordítás, időzítés, védelem, előzmény és
   munkajelzés tartós, ugyanazon munkatérből újranyitható.
 - A még **nem mentett** szerkesztés a nyitott lap memóriájában él. Az alkalmazás
   távozás előtt figyelmeztet; frissítés előtt mentsd vagy vesd el a javításokat.

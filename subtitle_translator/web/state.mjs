@@ -16,7 +16,7 @@ export function parseTimestamp(text) {
 }
 
 export function reviewed(entry) {
-  return Boolean(entry.target && ["translated", "intentionally_preserved"].includes(entry.target.state)
+  return Boolean(entry.target && !entry.stale_reasons?.length && ["translated", "intentionally_preserved"].includes(entry.target.state)
     && ["agent_reviewed", "human_reviewed"].includes(entry.target.review_state));
 }
 
@@ -82,6 +82,7 @@ export function valuesOf(entry) {
 export function fingerprint(entry) {
   return JSON.stringify([entry.entry_id, entry.source_revision, entry.timing_revision,
     entry.source_text, entry.start_ms, entry.end_ms, entry.target?.text ?? null,
+    entry.required_version, entry.target?.context_revision, entry.stale_reasons,
     entry.target?.state ?? null, entry.target?.review_state ?? null, Boolean(entry.target?.protected)]);
 }
 

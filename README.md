@@ -1,6 +1,6 @@
 # Subtitle Assistant
 
-## Agent-operated subtitle tool (M2)
+## Agent-operated subtitle tool (M3 and M7b)
 
 Persistent projects, grouped external-agent translation, protected manual edits
 and timing-safe export work with Python 3.10+, without an app-side model login:
@@ -19,9 +19,10 @@ Use the [repo skill](skills/subtitle-assistant/SKILL.md) and
 [CLI/HTTP workflow](docs/agent-tool-workflow.md). The local API discovers its own
 credentials without an account or MCP registration. See the
 [contract](docs/tool-v1-contract.md), [M2 pilot](docs/m2-agent-pilot.md) and
-[development plan](docs/tool-first-development-plan.md). An M7a browser GUI preview
-is available; see [launch, status and persistence](docs/gui-preview.md). Persistent
-story context and subscription OAuth remain later milestones. Partial wording can
+[development plan](docs/tool-first-development-plan.md). The [supervised editor](docs/gui-preview.md)
+shares versioned story, scene and glossary decisions with the agent. Review a proposed
+translation against the saved wording before accepting it. See the [context pilot](docs/m3-m7b-pilot.md).
+Existing workspaces need an explicit backed-up migration to schema 3. OAuth remains separate. Partial wording can
 be saved and downloaded as a confirmed, visibly marked `draft`, with a separate
 review list for video testing. The legacy provider
 workflow below is retained separately.

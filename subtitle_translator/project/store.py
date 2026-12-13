@@ -6,7 +6,7 @@ import sqlite3
 
 from .errors import ProjectError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 APPLICATION_ID = 0x53554241
 
 SCHEMA = (
@@ -58,6 +58,24 @@ TRANSLATION_SCHEMA = (
 )
 
 
+CONTEXT_SCHEMA = (
+    """CREATE TABLE context_changes (
+        project_id TEXT NOT NULL REFERENCES projects(project_id),
+        version INTEGER NOT NULL, actor TEXT NOT NULL, created_at TEXT NOT NULL,
+        delta_json TEXT NOT NULL, affected_json TEXT NOT NULL,
+        PRIMARY KEY(project_id, version))""",
+    """CREATE TABLE context_impacts (
+        entry_id TEXT PRIMARY KEY REFERENCES entries(entry_id),
+        required_version INTEGER NOT NULL)""",
+    """CREATE TABLE proposals (
+        proposal_id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(project_id),
+        batch_id TEXT NOT NULL REFERENCES batches(batch_id), actor TEXT NOT NULL,
+        context_revision INTEGER NOT NULL, state TEXT NOT NULL,
+        entries_json TEXT NOT NULL, created_at TEXT NOT NULL, decided_by TEXT, decided_at TEXT)""",
+    "CREATE INDEX proposal_state ON proposals(project_id, state)",
+)
+
+
 class WorkspaceStore:
     def __init__(self, root):
         self.root = Path(root).expanduser().resolve()
@@ -89,7 +107,7 @@ class WorkspaceStore:
                         raise ProjectError("invalid_workspace", "Refusing to initialize a database containing unrelated tables")
                     for statement in SCHEMA:
                         connection.execute(statement)
-                    for statement in TRANSLATION_SCHEMA:
+                    for statement in TRANSLATION_SCHEMA + CONTEXT_SCHEMA:
                         connection.execute(statement)
                     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
                     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -97,7 +115,7 @@ class WorkspaceStore:
                 connection.commit()
             if app_id != APPLICATION_ID:
                 raise ProjectError("invalid_workspace", "Database is not a Subtitle Assistant workspace")
-            if version not in (1, SCHEMA_VERSION):
+            if version not in (1, 2, SCHEMA_VERSION):
                 raise ProjectError("workspace_version_unsupported", "Workspace schema needs a supported migration", {
                     "found_version": version, "supported_version": SCHEMA_VERSION,
                 })
