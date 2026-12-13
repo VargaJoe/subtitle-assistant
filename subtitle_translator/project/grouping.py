@@ -9,7 +9,8 @@ from .errors import ProjectError
 
 TAGS = {"i", "b", "u", "font"}
 MARKERS = re.compile(r"(?m)^\s*[-–—•]\s*")
-SPEAKER_LABEL = re.compile(r"(?m)^[ \t]*[-–—•]?[ \t]*([^\W\d_][\w .’'\-]{0,40}):(?=[ \t]+\S)")
+SPEAKER_LABEL = re.compile(
+    r"(?m)^[ \t]*[-–—•]?[ \t]*([^\W\d_][\w .’'\-]{0,40}):(?=[ \t]+\S|[ \t]*\r?\n[ \t]*\S)")
 LYRIC = re.compile(r"(?m)^[ \t]*\*(?!\*)[^\n*]+\*[ \t]*$")
 PARENTHESIS = re.compile(r"\(([^()\n]+)\)")
 SOUND = re.compile(

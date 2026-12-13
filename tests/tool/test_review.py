@@ -302,6 +302,16 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.s.quality_report(dict(node_id=collection, code="glossary_review"))["total"], 0)
         self.assertEqual(self.rows(other)[0]["stale_reasons"], [])
 
+    def test_wrapped_speaker_label_survives_reflow_but_cannot_be_removed(self):
+        for newline in ("\n", "\r\n"):
+            source = f"- Mm.{newline}- MIRA:{newline}What's new?"
+            unit = translation_units("demo", [dict(entry_id="cue", source_text=source,
+                                     start_ms=1, end_ms=5, source_revision=1, timing_revision=1)])[0]
+            validate_mapping(unit, [dict(entry_id="cue", text="- Hm.\n- MIRA: Mi újság?")])
+            with self.assertRaises(ProjectError) as caught:
+                validate_mapping(unit, [dict(entry_id="cue", text="- Hm.\n- Mi újság?")])
+            self.assertEqual("accessibility_markers_changed", caught.exception.code)
+
     def test_comparisons_labels_scene_evidence_and_untranslated_exceptions(self):
         pid = self.subtitle(["JOE: Hello!", "Do you agree?", "Jane Smith", "Music by Bill Smith",
                              "We should go.", "We should go.", "Previously on Harbor..."])
