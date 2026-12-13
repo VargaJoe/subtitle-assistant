@@ -160,6 +160,22 @@ class HttpApiTests(unittest.TestCase):
             path.write_text(json.dumps(self.registration))
         self.assertEqual(probe_api(self.workspace)["state"], "ready")
 
+    def test_delayed_health_cannot_signal_ready_or_stop_a_different_instance(self):
+        from unittest.mock import patch
+        path = self.workspace / CONNECTION_FILE
+        before = path.read_bytes()
+        with patch("subtitle_translator.project.http_api._request", side_effect=TimeoutError) as delayed:
+            with self.assertRaises(ProjectError) as caught:
+                probe_api(self.workspace, timeout=.1)
+            self.assertEqual(caught.exception.details["phase"], "health")
+            self.assertEqual(caught.exception.details["cause"], "TimeoutError")
+            self.assertEqual(delayed.call_count, 1)
+        with self.assertRaises(ProjectError) as caught:
+            probe_api(self.workspace, expected_instance=uuid.uuid4().hex)
+        self.assertEqual(caught.exception.code, "api_identity_mismatch")
+        self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(probe_api(self.workspace)["state"], "ready")
+
     def test_browser_and_nested_sources_cannot_select_server_files(self):
         from subtitle_translator.project.service import ProjectService
         for op, args in (("collection.plan", {"folder": str(self.allowed)}),

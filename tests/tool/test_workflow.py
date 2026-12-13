@@ -228,6 +228,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(saved["total"], 2)
         self.assertEqual(json.loads(path.read_bytes())["items"][0]["start"], "00:00:04,000")
 
+    def test_cue_six_hundred_and_cross_page_sentence_have_one_writer(self):
+        from subtitle_translator.srt_format import format_timestamp
+
+        def block(n):
+            line = {500: "Across", 501: "the sea.", 600: "(whistle)"}.get(n, "Wind.")
+            return f"{n}\n{format_timestamp(n*2000)} --> {format_timestamp(n*2000+1500)}\n{line}\n\n"
+
+        (self.folder / "Coast.S02E1.en.srt").write_text("".join(block(n) for n in range(1, 902)))
+        start = self.s.start_workflow(dict(source=self.config, parts=3))
+        state = self.s.resume_workflow(dict(ticket=start["ticket"], story="A crossing.",
+                                      scenes=[dict(start=1, value="Sound of the wind.")]))
+        owned = []
+        for part in range(1, 4):
+            packet = self.s.workflow_packet(dict(batch_id=state["batch_id"], part=part))
+            for neighbor in packet["before"] + packet["after"]:
+                self.assertEqual(neighbor["writable_entry_ids"], [])
+            for unit in packet["units"]:
+                numbers = [int(eid.rsplit(":", 1)[1]) for eid in unit["writable_entry_ids"]]
+                if 500 in numbers or 501 in numbers:
+                    self.assertEqual(numbers, [500, 501])
+                owned.extend(numbers)
+        self.assertEqual(owned, list(range(1, 902)))
+        self.assertEqual(owned.count(600), 1)
+        with patch("subtitle_translator.project.translation.time.time", return_value=state["job"]["last_seen"]+700):
+            self.assertEqual(self.s.workflow_status({})["job"]["freshness"], "stale")
+            self.assertEqual(self.s.resume_workflow({})["batch_id"], state["batch_id"])
+
+    def test_context_transaction_rolls_back_if_batch_preparation_stops(self):
+        first = self.start()
+        request = dict(self.context, request_id=uid(), ticket=first["ticket"])
+        with patch.object(self.s, "_prepare_action", side_effect=InterruptedError):
+            self.error("workspace_error", self.s.resume_workflow, request)
+        opened = ProjectService(self.work)
+        self.assertEqual(opened.workflow_status({})["ticket"], first["ticket"])
+        self.error("request_not_found", opened.receipt, request["request_id"])
+        self.assertTrue(opened.resume_workflow(request)["batch_id"])
+
     def test_cli_exchange_reopened_between_steps(self):
         def cli(*args):
             result = subprocess.run([sys.executable, "-S", "-m", "subtitle_translator.tool", "--json",
