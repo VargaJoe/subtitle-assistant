@@ -24,7 +24,7 @@ shares versioned story, scene and glossary decisions with the agent. Review a pr
 translation against the saved wording before accepting it. See the [context pilot](docs/m3-m7b-pilot.md).
 The [project library](docs/project-library.hu.md) groups films and seasons,
 shares context across matching language pairs and queues subtitles for an external agent.
-Existing workspaces need an explicit backed-up migration to schema 4. OAuth remains separate. Partial wording can
+Existing workspaces need an explicit backed-up migration to schema 5. See the [complete season and collection workflow](docs/workflow-m4.md). OAuth remains separate. Partial wording can
 be saved and downloaded as a confirmed, visibly marked `draft`, with a separate
 review list for video testing. The legacy provider
 workflow below is retained separately.

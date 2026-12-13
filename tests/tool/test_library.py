@@ -253,6 +253,8 @@ class LibraryTests(unittest.TestCase):
         old = self.s.list_entries(pid)
         context = self.s.get_context(pid)
         with closing(sqlite3.connect(self.s.store.database)) as db, db:
+            from _schema_fixture import remove_m4
+            remove_m4(db)
             db.execute("DROP VIEW hidden_projects")
             for table in ("placements", "library_nodes", "library"):
                 db.execute(f"DROP TABLE {table}")
@@ -262,7 +264,7 @@ class LibraryTests(unittest.TestCase):
         self.error("workspace_migration_required", self.s.edit_library, {"action": "stop", "expected_revision": 0})
         self.assertEqual(self.s.list_projects()["total"], 1)
         result = self.s.migrate_workspace(3)
-        self.assertEqual(result["schema_version"], 4)
+        self.assertEqual(result["schema_version"], 5)
         with closing(sqlite3.connect(result["backup"])) as backup:
             self.assertEqual(backup.execute("PRAGMA user_version").fetchone()[0], 3)
             self.assertEqual(backup.execute("PRAGMA integrity_check").fetchone()[0], "ok")

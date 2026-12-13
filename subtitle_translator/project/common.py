@@ -11,7 +11,7 @@ import uuid
 from .errors import ProjectError
 from .srt import MAX_INTEGER
 
-API_VERSION = "1.3"
+API_VERSION = "1.4"
 
 
 def _now():

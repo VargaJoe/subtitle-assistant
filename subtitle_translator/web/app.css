@@ -176,3 +176,48 @@
   .library-dialog .dialog-actions{justify-content:flex-start}
   .library-record{flex-wrap:wrap;gap:8px}
 }
+
+/* Multi-file inspection and supervised review share the library palette. */
+.file-picker input{width:100%;min-width:0}
+#import-dialog:has(#import-preview:not([hidden])){width:min(820px,calc(100% - 24px))}
+#import-preview{max-height:clamp(245px,37vh,520px)}
+#import-preview .form-columns{margin-bottom:8px}
+#import-preview .library-note{margin:5px 0}
+#import-progress{margin:0 auto 0 0;flex:1 1 200px;align-self:center}
+#import-dialog .dialog-actions{align-items:center}
+#import-dialog .import-row input,#import-dialog .import-row select{padding:7px 8px}
+#import-dialog .import-row .form-columns{gap:7px 12px}
+@media(min-width:730px){
+  #import-dialog .plan-fields{grid-template-columns:repeat(2,minmax(0,1fr)) 86px 104px}
+}
+#import-preview:not(.unconfirmed) .import-row:has(.form-error){border-left:3px solid #b55641}
+#season-dialog,#review-dialog{width:min(860px,calc(100% - 24px))}
+#season-dialog .context-nav{gap:4px;padding:4px 0 10px;margin-bottom:12px}
+#correction-count:empty{display:none}
+#season-dialog h2:not(#season-title){font-size:16px;margin:12px 0 8px}
+#season-body>form{margin-bottom:18px}
+#season-body .library-record .context-tools{flex:0 1 auto}
+#season-body .library-record small{display:block;max-width:100%;overflow-wrap:anywhere}
+#season-body a.button{text-decoration:none}
+.library-dialog details{font-size:12px;color:#405c51;margin-bottom:10px}
+.library-dialog summary{cursor:pointer;padding:7px 0;font-weight:550}
+.library-dialog summary:hover{color:var(--teal)}
+.review-card{margin:14px 0;padding:16px;border:1px solid var(--line);border-radius:8px;line-height:1.55}
+.review-card>.library-note{margin:4px 0 8px}
+.review-card pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:#f4f7f2;border-radius:5px;padding:10px}
+.review-card .form-error{font-size:13px}
+.review-compare{margin:12px 0}
+.review-compare>div{background:#f5f8f2;padding:10px 12px;border-radius:6px;min-width:0}
+.review-compare>div:last-child{background:#edf5f2}
+.review-compare small{color:#4b6a5a}
+.review-text{white-space:pre-wrap;margin:6px 0 10px;overflow-wrap:anywhere}
+.review-text mark{background:#ffefb9;color:#724c16}
+.review-form{margin-top:11px;padding-top:12px;border-top:1px solid var(--line)}
+.library-dialog .queue-choice input[type=checkbox]{width:17px}
+@media(max-width:650px){
+  #season-dialog .library-record{flex-wrap:wrap}
+  #season-dialog .library-record>div:first-child{flex-basis:100%}
+  .review-card{padding:10px}
+  .library-dialog .review-compare{gap:6px}
+  .library-dialog .form-columns.episode-fields{grid-template-columns:1fr}
+}

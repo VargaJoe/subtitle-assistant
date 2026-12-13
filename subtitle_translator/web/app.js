@@ -39,6 +39,12 @@ const errorMessages = {
   language_change_conflict:"Már van mentett fordítás, javaslat vagy helyi kontextus. Másik nyelvpárhoz nyisd meg a fájlt új feliratként.",
   invalid_language:"Adj meg forrás- és célnyelvet is, legfeljebb 32 karakterrel.",
   invalid_file_name:"A kiválasztott fájl neve .srt végződésű legyen.",
+  plan_stale:"A besorolás vagy az egyik fájl megváltozott. Ellenőrizd újra az előnézetet.",
+  delivery_stale:"Közben változott a kijelölés vagy a felirat. Frissítsd a letöltések állapotát.",
+  preview_stale:"Az előnézet óta másik módosítás érkezett. Ellenőrizd az új állapotot mentés előtt.",
+  correction_conflict:"A javítás alapja megváltozott, vagy már van javaslat erre a sorra. Nyisd meg az aktuális változatot.",
+  finding_stale:"Az észrevétel már nem aktuális. Frissítsd az ellenőrzési listát.",
+  quality_blocked:"Blokkoló hiba van a kijelölt feliratokban. Nyisd meg az ellenőrzési listát.",
   library_conflict:"A kiválasztott csoport vagy felirat nincs a könyvtárban. Ellenőrizd a Lomtárat is.",
   queue_conflict:"A felirat a fordítási sor része. Előbb állítsd le a sort.",
   queue_active:"Már van aktív fordítási sor. Előbb állítsd le a sort.",
@@ -83,7 +89,8 @@ function connection(online, label=null) {
 }
 
 async function request(path, body, method=body === undefined ? "GET" : "POST") {
-  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+  const grouped=/^(collection|delivery|review|workflow)\./.test(body?.operation);
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),grouped ? 120000 : 15000);
   try {
   let response;
   try {
@@ -118,9 +125,32 @@ async function operation(name, arguments_={}) {
 }
 
 function pendingKey() { return `subtitle-assistant.pending:${app.config.workspace}`; }
-function persistPending() {
-  try { if (app.pending) sessionStorage.setItem(pendingKey(),JSON.stringify(app.pending)); else sessionStorage.removeItem(pendingKey()); }
-  catch { /* The exact request also remains in memory if browser storage is full. */ }
+// A season of base64 uploads can exceed sessionStorage. Store only this tab's
+// pending request ID there and keep large request bodies in IndexedDB until
+// the server returns a conclusive response or an exact receipt.
+async function largeRequest(id, mode, value) {
+  const db=await new Promise((resolve,reject)=>{
+    const open=indexedDB.open("subtitle-assistant-requests",1);
+    open.onupgradeneeded=()=>open.result.createObjectStore("uploads");
+    open.onerror=()=>reject(open.error);
+    open.onsuccess=()=>resolve(open.result);
+  });
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction("uploads",mode === "get" ? "readonly" : "readwrite");
+      const store=tx.objectStore("uploads");
+      const req=mode === "put" ? store.put(value,id) : store[mode](id);
+      tx.oncomplete=()=>resolve(req.result);
+      tx.onabort=()=>reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+function persistPending(previous) {
+  if (!app.pending && previous?.kind === "collection") largeRequest(previous.args.request_id,"delete").catch(()=>{});
+  const pending=app.pending?.kind === "collection" ? {upload:app.pending.args.request_id} : app.pending;
+  if (pending) sessionStorage.setItem(pendingKey(),JSON.stringify(pending));
+  else sessionStorage.removeItem(pendingKey());
   $("pending-panel").hidden=!pendingWarningVisible(app.pending);
 }
 
@@ -134,7 +164,18 @@ function setBusy(value, kind=null) {
 async function mutation(kind, path, operationName, arguments_, meta={}) {
   if (app.busy || app.pending) { notify("Előbb fejezd be vagy ellenőrizd a folyamatban lévő mentést.","warning"); return; }
   const args={...arguments_,request_id:crypto.randomUUID()};
-  app.pending={kind,path,operation:operationName,args,meta,resultState:"in_flight"}; persistPending();
+  app.pending={kind,path,operation:operationName,args,meta,resultState:"in_flight"};
+  try {
+    if (kind === "collection") await largeRequest(args.request_id,"put",app.pending);
+    persistPending();
+  } catch {
+    if (kind === "collection") largeRequest(args.request_id,"delete").catch(()=>{});
+    app.pending=null;
+    const error=new Error("A böngésző nem tudta eltárolni a kérést. Nem küldtünk módosítást. Ellenőrizd a böngésző helyi tárhelyét.");
+    if (["import","library","collection","season"].includes(kind)) library.report(error);
+    else showError(error);
+    return;
+  }
   return sendPending();
 }
 
@@ -144,33 +185,51 @@ async function sendPending() {
   try {
     const body=pending.operation ? {operation:pending.operation,arguments:pending.args} : pending.args;
     const response=await request(pending.path,body);
+    if (response.ok && response.request_id !== pending.args.request_id) {
+      const failure=new Error("Eltérő kérésazonosító érkezett. Ellenőrizd a mentés nyugtáját.");
+      failure.code="invalid_api_response"; throw failure;
+    }
     if (!response.ok) {
-      app.pending=pendingAfterError(pending,response.error.code); persistPending();
+      app.pending=pendingAfterError(pending,response.error.code); persistPending(pending);
       throw new ToolError(response.error);
     }
-    app.pending=null; persistPending();
+    app.pending=null; persistPending(pending);
     await applyMutation(pending,response.data);
     return response.data;
   } catch (error) {
     if (app.pending) { app.pending=pendingAfterError(pending,error.code); persistPending(); }
-    if (pending.kind === "library" || pending.kind === "import") library.report(error);
+    if (["library","import","collection","season"].includes(pending.kind) || pending.operation === "review.edit") library.report(error);
     else showError(error);
     if (error.code === "revision_conflict") await refreshProject(true).catch(showError);
   } finally { setBusy(false); }
 }
 
-async function checkReceipt() {
+async function checkReceipt(retry=false) {
   const pending=app.pending; if (!pending || app.busy) return;
   setBusy(true,pending.kind);
   try {
-    const receipt=await operation("request.receipt",{request_id:pending.args.request_id});
-    if (receipt.state !== "completed") { notify("A mentés még folyamatban van. Szükség esetén ugyanazt a kérést küldd újra.","warning"); return; }
-    app.pending=null; persistPending();
-    await applyMutation(pending,receipt.result);
+    const request_id=pending.args.request_id;
+    const result=await request("/api/v1/operations",{operation:"request.receipt",arguments:{request_id}});
+    if (!result.ok) {
+      if (result.error.code !== "request_not_found") throw new ToolError(result.error);
+      if (!retry) notify("Ehhez a kéréshez még nincs nyugta. Az azonos kérés újraküldése nem duplikálja a mentést.","warning");
+    } else {
+      const expected=pending.operation || (pending.kind === "import" ? "project.import" : "project.export");
+      const receipt=result.data;
+      if (result.request_id !== request_id || receipt.operation !== expected) {
+        throw new Error("A nyugta eltérő művelethez tartozik. A függő kérést megőriztük.");
+      }
+      if (receipt.state === "completed") {
+        app.pending=null; persistPending(pending);
+        await applyMutation(pending,receipt.result);
+        return;
+      }
+      if (!retry) notify("A mentés még folyamatban van. Szükség esetén ugyanazt a kérést küldd újra.","warning");
+    }
   } catch(error) {
-    if (error.code === "request_not_found") notify("Ehhez a kéréshez még nincs nyugta. Az azonos kérés újraküldése nem duplikálja a mentést.","warning");
-    else showError(error);
+    showError(error); return;
   } finally { setBusy(false); }
+  if (retry && app.pending === pending) return sendPending();
 }
 
 function download(url) {
@@ -188,6 +247,12 @@ function renderDraftExport() {
 }
 
 async function applyMutation(pending, data) {
+  if (pending.kind === "season" || pending.kind === "collection") return library.seasonSaved(pending,data);
+  if (pending.operation === "review.edit") {
+    $("review-dialog").close();
+    pending={...pending,args:pending.args.change};
+    data=data.result;
+  }
   if (pending.kind === "library" || pending.meta?.bulk) {
     await library.saved(pending,data);
   } else if (pending.kind === "import") {
@@ -243,7 +308,7 @@ async function selectProject(projectId) {
     document.body.classList.remove("sidebar-open"); $("sidebar-toggle").setAttribute("aria-expanded","false");
     return;
   }
-  if (app.contextEdit || (app.projectId && (app.pending || app.busy && app.busyKind !== "import"))) {
+  if (app.contextEdit || (app.projectId && (app.pending || app.busy && !["import","collection"].includes(app.busyKind)))) {
     notify("Projektváltás előtt fejezd be a kontextus szerkesztését vagy a folyamatban lévő mentést.","warning");
     return;
   }
@@ -670,13 +735,13 @@ async function openHistory() {
   } catch(error) { $("history-list").textContent=error.message; }
 }
 
-const kinds={address:"Megszólítás",name:"Névhasználat",nickname:"Becenév",term:"Kifejezés",
+const kinds={address:"Megszólítás",name:"Névhasználat",nickname:"Becenév",term:"Kifejezés",rank:"Rang",phrase:"Visszatérő mondat",
   identity:"Film vagy epizód azonosítása",story:"Történet",genre:"Műfaj",tone:"Hangnem",
   character:"Szereplő",relationship:"Kapcsolat",scene:"Jelenet",speaker:"Beszélő",question:"Nyitott kérdés"};
 const scopes={series:"Sorozat",film:"Film",episode:"Epizód",scene:"Jelenet"};
 const origins={human:"Emberi döntés",observation:"Megfigyelés",inference:"Következtetés",metadata:"Metaadat"};
 const library=createLibrary({app,operation,mutation,notify,showError,selectProject,refreshProject,
-  loadProjects,action,node,kinds,origins,stateLabels,isDirty});
+  loadProjects,action,node,kinds,origins,stateLabels,isDirty,inspectEntry,download,formatTimestamp});
 const reasons={gap:"időrés",topic:"témaváltás",marker:"szöveges jel",start:"kezdés"};
 const panelNames={records:"Kontextus és glosszárium",questions:"Nyitott kérdések és bizonytalan adatok",
   scenes:"Jelenetek",issues:"Javítandó bejegyzések",proposals:"Fordítási javaslatok"};
@@ -731,6 +796,12 @@ function renderRecord(record) {
   const details=[record.speaker && `Beszélő · ${person(record.speaker)}`,record.addressee && `Címzett · ${person(record.addressee)}`,
     record.aliases?.length && `Más nevek · ${record.aliases.join(", ")}`,record.forms?.length && `Alakok · ${record.forms.join(", ")}`];
   if (details.some(Boolean)) info.append(node("p",details.filter(Boolean).join(" / ")));
+  if (record.citation) {
+    const citation=record.citation;
+    const origin=app.projects.find(p=>p.project_id === citation.project_id);
+    info.append(node("p",`${origin?.name || citation.project_id} · #${citation.ordinal} · ${citation.reason}`));
+    if (record.effective_from) info.append(node("small","A döntés ettől a jelzéstől érvényes."));
+  }
   info.append(node("small",`${record.source} · ${record.actor} · v${record.version}${record.inherited_from ? " · átvett adat" : ""}`));
   if (record.needs_review || record.origin === "inference") info.append(node("span","Ellenőrizendő","badge warning"));
   const tools=node("div","","context-tools");
@@ -911,7 +982,7 @@ function syncContextFields() {
   $("record-first").hidden=$("record-last").hidden=!range;
   $("record-start").disabled=$("record-end").disabled=!range;
   $("record-start").max=$("record-end").max=app.entries.length;
-  const glossary=["name","nickname","term"].includes(kind);
+  const glossary=["name","nickname","term","phrase","rank"].includes(kind);
   $("key-label").textContent=glossary ? "Forrásalak" : kind === "identity" ? "Cím, év, évad és rész" : kind === "address" ? "Név vagy megszólítás a forrásban" : "Téma vagy név";
   $("value-label").textContent=glossary ? "Kötött célnyelvi alak" : kind === "address" ? "Megszólítás és tegezés vagy magázás" : kind === "question" ? "Kérdés" : "Leírás";
   $("record-hint").textContent=kind === "scene" ? "A határokat teljes fordítási egységekre állítsd. Az időzítés változatlan marad."
@@ -974,8 +1045,9 @@ function closeContextEdit() {
 
 function projectMutation(kind,operationName,payload) {
   if (!app.context || app.context.revision !== app.revision) return;
-  return mutation(kind,"/api/v1/operations",operationName,{project_id:app.projectId,
-    actor:"GUI",expected_project_revision:app.revision,...payload});
+  const change={project_id:app.projectId,actor:"GUI",expected_project_revision:app.revision,...payload};
+  if (kind === "context") return library.preview({action:"context",change},kind);
+  return mutation(kind,"/api/v1/operations",operationName,change);
 }
 
 async function saveContext(event) {
@@ -1049,12 +1121,14 @@ async function start() {
     $("workspace-name").textContent=app.config.workspace.split(/[\\/]/).filter(Boolean).at(-1);
     $("workspace-path").textContent=app.config.workspace; $("workspace-path").title=app.config.workspace;
     $("upload-limit").textContent=`SRT-fájl · legfeljebb ${Math.floor(app.config.max_upload_bytes/1024)} KiB`;
-    try { app.pending=restorePending(JSON.parse(sessionStorage.getItem(pendingKey()) || "null")); } catch { app.pending=null; }
+    const saved=JSON.parse(sessionStorage.getItem(pendingKey()) || "null");
+    app.pending=restorePending(saved?.upload ? await largeRequest(saved.upload,"get") : saved);
+    if (saved?.upload && !app.pending) throw new Error(`A felvétel kérése nem tölthető be. Ellenőrizd a nyugtát ezzel az azonosítóval · ${saved.upload}`);
     try { app.draftExports=new Map(JSON.parse(sessionStorage.getItem(draftExportsKey()) || "[]")); } catch { app.draftExports=new Map(); }
     persistPending();
     setBusy(false);
     const doctor=await operation("doctor");
-    if (doctor.latest_schema_version < 4) {
+    if (doctor.latest_schema_version < 5) {
       notify("A régebbi helyi kiszolgáló fut. A mentések befejezése után állítsd le, majd indítsd újra a Feliratműhelyt.","warning");
       return;
     }
@@ -1140,9 +1214,10 @@ $("conflict-load").addEventListener("click",()=>{const draft=selectedDraft(); if
 $("conflict-keep").addEventListener("click",()=>{const draft=selectedDraft();if(draft) {app.drafts.set(draft.entryId,rebaseDraft(draft));renderEditor();renderRows();}});
 $("history-open").addEventListener("click",openHistory);
 $("job-pause").addEventListener("click",()=>controlJob("pause")); $("job-resume").addEventListener("click",()=>controlJob("resume")); $("job-cancel").addEventListener("click",()=>controlJob("cancel"));
-$("pending-receipt").addEventListener("click",checkReceipt); $("pending-retry").addEventListener("click",sendPending);
+$("pending-receipt").addEventListener("click",()=>checkReceipt());
+$("pending-retry").addEventListener("click",()=>checkReceipt(true));
 $("stop-server").addEventListener("click",async()=>{
-  if (app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
+  if (library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
   if (app.pending || app.busy) { notify("Előbb ellenőrizd a folyamatban lévő mentést.","warning");return; }
   try { const result=await request("/api/v1/shutdown",{}); if(!result.ok) throw new ToolError(result.error); app.stopped=true;connection(false,"Bezárva");notify("A helyi szolgáltatás leállt. A projekt megmaradt; az indítóval újra megnyitható."); }
   catch(error) {showError(error);}
@@ -1158,6 +1233,6 @@ document.addEventListener("keydown",event=>{
   if (event.ctrlKey && event.key.toLowerCase() === "k") {event.preventDefault();$("search").focus();}
   if (event.altKey && ["ArrowUp","ArrowDown"].includes(event.key)) {event.preventDefault();moveEntry(event.key === "ArrowDown" ? 1 : -1,true);}
 });
-window.addEventListener("beforeunload",event=>{if(app.pending || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
+window.addEventListener("beforeunload",event=>{if(app.pending || library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
 setInterval(()=>{if(app.projectId && !app.stopped) refreshProject().catch(error=>{if(error.code !== "transport_unknown") showError(error);});},1500);
 await start();

@@ -46,8 +46,10 @@ def smoke():
             def edit(name):
                 button(name + " szerkesztése").click()
 
-            def save():
+            def save(*, preview=False):
                 find("#library-save").click()
+                if preview:
+                    find("#review-commit").click()
                 expect(find("#library-dialog")).to_be_hidden()
                 expect(find("#library-new")).to_be_enabled()
 
@@ -70,10 +72,10 @@ def smoke():
                 find("#shared-key").fill("Red")
                 find("#shared-value").fill("Piros")
                 find("#shared-source").fill("Szereplőlista")
-                save()
+                save(preview=True)
                 edit("Első évad")
                 find("#library-dialog").get_by_role("button", name="Felirat megnyitása").click()
-                find("#import-file").set_input_files([subtitle("Kikötő.S01E02.srt"), subtitle("Kikötő.S01E01.srt")])
+                find("#import-file").set_input_files([subtitle("Kikötő.S01E02.srt", "Good morning, Red!"), subtitle("Kikötő.S01E01.srt")])
                 expect(find("#preview-name-0")).to_have_value("Kikötő.S01E01")
                 find("#preview-name-0").fill("Első")
                 find("#preview-name-1").fill("Második")
@@ -83,6 +85,9 @@ def smoke():
                 expect(find("#preview-name-0")).to_have_value("Első")
                 expect(find("#preview-episode-0")).to_have_value("1")
                 capture("import")
+                find("#import-submit").click()
+                expect(find("#import-progress")).to_contain_text("2 kijelölt felirat")
+                assert not read()["projects"]
                 find("#import-submit").click()
                 expect(find("#project-title")).to_have_text("Első")
                 data = read()
@@ -95,12 +100,13 @@ def smoke():
                 button("Helyi kivétel").click()
                 find("#record-value").fill("Vörös")
                 find("#context-save").click()
+                find("#review-commit").click()
                 expect(find("#context-form")).to_be_hidden()
                 assert [r["value"] for r in read("context.get", project_id=pids[1])["records"]] == ["Piros"]
                 find("[data-panel=records]").click()
                 button("Közössé tétel").click()
                 page.once("dialog", lambda dialog: dialog.accept())
-                save()
+                save(preview=True)
                 assert any(n["id"] == episodes[0]["id"] and n["records"][0]["value"] == "Vörös"
                            for n in read()["nodes"])
                 expect(find("#row-1")).to_be_visible()
@@ -124,7 +130,7 @@ def smoke():
                 edit("2. Második")
                 find("#library-name").fill("Következő")
                 find("#library-position").fill("1")
-                save()
+                save(preview=True)
                 assert next(n for n in read()["nodes"] if n["name"] == "Következő")["position"] == 1
                 edit("2. Következő")
                 page.once("dialog", lambda dialog: dialog.accept())
@@ -136,28 +142,32 @@ def smoke():
                 edit("Kikötő")
                 page.once("dialog", lambda dialog: dialog.accept())
                 button("Csoport felbontása").click()
+                find("#review-commit").click()
                 expect(find("#trash-count")).to_have_text("1")
                 assert all(not p["deleted"] and p["node_id"] is None for p in read()["projects"])
-                # The first file is durable even if a later file is malformed.
+                # The common plan must reject a malformed file before the first write.
                 find("#import-open").click()
                 broken = {**subtitle("Broken.srt"), "buffer": b"not an SRT"}
-                find("#import-file").set_input_files([subtitle("Dél.srt"), broken, subtitle("Észak.srt")])
+                find("#import-file").set_input_files([subtitle("Dél.srt", "South."), broken, subtitle("Észak.srt", "North.")])
                 find("#import-create").click()
                 find("#library-name").fill("Filmek")
                 save()
                 find("#import-submit").click()
-                expect(find("#import-progress")).to_contain_text("1 feliratot már mentettünk")
-                expect(find("#preview-name-0")).to_have_value("Broken")
-                button("Kihagyás").first.click()
+                expect(find("#import-preview")).to_contain_text("Hibás SRT")
+                assert len(read()["projects"]) == 2
+                expect(find("#preview-name-1")).to_have_value("Broken")
+                button("Kihagyás").nth(1).click()
                 find("#import-submit").click()
-                expect(find("#project-title")).to_have_text("Észak")
+                expect(find("#import-submit")).to_have_text("2 felirat felvétele")
+                find("#import-submit").click()
+                expect(find("#project-title")).to_have_text("Dél")
                 data = read()
                 films = sorted((n for n in data["nodes"] if n["kind"] == "film"), key=lambda n: n["position"])
                 assert [n["name"] for n in films] == ["Dél", "Észak"]
                 assert len(data["projects"]) == 4
                 edit("Második")
                 find("#library-parent").select_option(films[0]["id"])
-                save()
+                save(preview=True)
                 assert sum(p["node_id"] == films[0]["id"] for p in read()["projects"]) == 2
                 capture("variants")
                 page.set_viewport_size({"width": 390, "height": 844})
@@ -167,7 +177,7 @@ def smoke():
                 find("#library-target").fill("de")
                 capture("mobile")
                 assert find("#library-dialog").evaluate("el => el.scrollWidth <= el.clientWidth")
-                save()
+                save(preview=True)
                 assert any(p["name"] == "Önálló" and p["target_language"] == "de" for p in read()["projects"])
                 assert not errors, errors
                 print("PASS library / ordered season import / shared and local rules / queue / trash / mobile editing")

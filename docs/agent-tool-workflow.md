@@ -1,10 +1,14 @@
-# Agent tool workflow — API 1.3, workspace schema 4
+# Agent tool workflow — API 1.4, workspace schema 5
 
 The external agent supplies translations using its own model. The shared service
 stores and validates them; neither CLI nor HTTP starts a translation provider.
 Python 3.10+ and the standard library suffice. Run the following from the repository
 root, or install with `python -m pip install --no-deps .` and replace
 `python -S -m subtitle_translator.tool` with `subtitle-assistant`.
+
+## Full seasons and film collections
+
+Follow the [end-to-end agent guide](workflow-m4.md) for shared decisions, section analysis, keyed drafts, recovery, corrections and checked ZIP delivery. Start with an explicit workspace and use the same path for every command.
 
 ## Direct CLI
 
@@ -254,10 +258,10 @@ explicitly shared decision. A shared change may invalidate prepared batches.
 
 `doctor` reports `migration_required`. Read operations remain available for the
 existing schema. Stop older clients before migration. Use the actual version
-in `workspace migrate --expected-version 3 --workspace $work --json` (use 1 for v1, 2 for v2).
+in `workspace migrate --expected-version 4 --workspace $work --json` (use 1 for v1, 2 for v2, 3 for v3).
 The exclusive `before-schema-vN.sqlite3` backup for the starting version
 includes WAL content and is checked before schema changes. Existing backups
-are never overwritten. New workspaces start at schema 4. Migration is an
+are never overwritten. New workspaces start at schema 5. Migration is an
 administrative operation: it returns its durable schema state rather than a
 content-mutation receipt. An interrupted migration requires checking `doctor`
 and the reported backup before retrying; do not delete the backup automatically.

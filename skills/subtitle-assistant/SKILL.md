@@ -45,7 +45,16 @@ invent plot or character facts.
 
 ## Film collections, seasons and ordered work
 
-Use `library get --json` on a schema 4 workspace. A project ID still identifies
+Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.4 and schema 5.
+For a full selection use collection plan, workflow start, workflow status and
+workflow packet. Analyze the source, save shared decisions once and record the
+story and cited scenes. Read each translation packet with its stored context.
+Use workflow check and workflow draft for keyed UTF-8 parts. Only after agent
+review, submit through workflow resume --reviewed with the current batch ID.
+Inspect review report and use review impact before corrections. Follow the
+returned phase until workflow verify confirms the ZIP, originals and timings.
+Use request reconcile after an uncertain response. Never use a new UUID to
+retry an unknown write. Read the UI's selected queue with library get --json. A project ID still identifies
 one subtitle variant. Resolve film/episode membership through its `node_id` and
 the node's ancestors. Never group files solely on a title or a filename guess.
 The [library guide](../../docs/project-library.hu.md) describes the GUI and

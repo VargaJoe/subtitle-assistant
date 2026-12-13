@@ -62,18 +62,49 @@ def _path(nodes, node_id):
         node_id = node["parent_id"]
 
 
+def _order(nodes, node_id):
+    return tuple(reversed([n["position"] for n in _path(nodes, node_id)]))
+
+
 def _effective(nodes, node_id, project):
-    winners = {}
+    """Resolve nearest rules, splitting a cue range only at an explicit change.
+
+    An ordinal belongs to one subtitle variant. A parallel cut in the same
+    episode has no proven alignment, so do not project its sibling's ordinal.
+    """
+    winners, limits = {}, {}
     for node in _path(nodes, node_id):
+        applicable = []
         for record in node["records"]:
             if _pair(record) != _pair(project):
                 continue
+            start, order = 1, ()
+            origin = record.get("effective_from")
+            if origin:
+                anchor = origin["node_id"]
+                if not any(n["id"] == node["id"] for n in _path(nodes, anchor)):
+                    continue
+                order = _order(nodes, anchor)
+                if order > _order(nodes, node_id):
+                    continue
+                if node_id == anchor:
+                    if project["project_id"] != origin["project_id"]:
+                        continue
+                    start = origin["ordinal"]
+            applicable.append((order, (origin or {}).get("ordinal", 0), start, record))
+        for _, _, start, record in sorted(applicable, key=lambda a: a[:2], reverse=True):
             key = rule_key(record)
-            if key not in winners:
-                source = dict(node_id=node["id"], kind=node["kind"], name=node["name"], version=record["version"])
-                value = {k: v for k, v in record.items() if k not in LANGUAGES}
-                winners[key] = dict(value, shared_from=source, version=project["context_revision"] + 1)
-    return {r["id"]: r for r in winners.values()}
+            if start > limits.get(key, project["entry_count"]):
+                continue
+            source = dict(node_id=node["id"], kind=node["kind"], name=node["name"], version=record["version"])
+            value = {k: v for k, v in record.items() if k not in LANGUAGES}
+            if start > 1:
+                value["start"] = start
+            if key in limits:
+                value["end"] = limits[key]
+            winners[record["id"]] = dict(value, shared_from=source, version=project["context_revision"] + 1)
+            limits[key] = start - 1
+    return winners
 
 
 def _sync(connection, nodes, pid, node_id, actor):
@@ -88,7 +119,8 @@ def _sync(connection, nodes, pid, node_id, actor):
     shared = {k: r for k, r in records.items() if "shared_from" in r}
     delta = {key: None for key in shared.keys() - expected.keys()}
     for key, record in expected.items():
-        if key not in shared or shared[key]["shared_from"]["version"] != record["shared_from"]["version"]:
+        if (key not in shared or shared[key]["shared_from"]["version"] != record["shared_from"]["version"]
+                or any(shared[key].get(bound) != record.get(bound) for bound in ("start", "end"))):
             delta[key] = record
     if not delta:
         return None
@@ -98,7 +130,7 @@ def _sync(connection, nodes, pid, node_id, actor):
     return _advance(connection, pid)
 
 
-def _change_record(node, request, version):
+def _change_record(node, request, version, provenance=None):
     pair = {k: _label(request[k], 32) for k in LANGUAGES}
     records = {r["id"]: r for r in node["records"]}
     actor = _actor(request.get("actor", "human"))
@@ -117,7 +149,11 @@ def _change_record(node, request, version):
         key = value["id"]
         _check(key not in records or _pair(records[key]) == _pair(pair),
                "Cannot reassign another language pair's record", "invalid_context")
+        # Only the service can attach a validated cross-project citation.
+        value.update({k: v for k, v in records.get(key, {}).items() if k in ("citation", "effective_from")})
+        value.update(provenance or {})
         _check(not any(_pair(r) == _pair(pair) and rule_key(r) == rule_key(value)
+                       and r.get("effective_from") == value.get("effective_from")
                        for k, r in records.items() if k != key),
                "Edit the existing rule with this key", "invalid_context")
         records[key] = {**value, **pair}
@@ -128,9 +164,10 @@ def _change_record(node, request, version):
 class _LibraryEdit:
     """One validated library command inside the service receipt transaction."""
 
-    def __init__(self, connection, request):
+    def __init__(self, connection, request, provenance=None):
         self.db = connection
         self.req = request
+        self.provenance = provenance
         self.version = connection.execute("SELECT revision FROM library").fetchone()[0]
         _check(type(request.get("expected_revision")) is int, "An integer library revision is required")
         _check(request["expected_revision"] == self.version, "Library revision does not match", "revision_conflict")
@@ -216,7 +253,15 @@ class _LibraryEdit:
             self.position(None, node["parent_id"])
             node["parent_id"] = parent
             node["name"] = name
-            self.sync_files(self.files(key))
+        if not create and (moved or "position" in req):
+            # Reordering one episode can move *other* episodes across a
+            # change of register. Refresh the actual stored sibling order.
+            self.nodes = _node_map(self.db)
+            affected = set(self.files(key))
+            for item in self.nodes.values():
+                if any("effective_from" in r for r in item["records"]):
+                    affected.update(self.files(item["id"]))
+            self.sync_files(sorted(affected))
         return {"node_id": key}
 
     def project_edit(self):
@@ -255,7 +300,7 @@ class _LibraryEdit:
         req = self.req
         _require(req, (*BASE, "node_id", *LANGUAGES), ("record", "delete_id", "actor"))
         node = self.node(req["node_id"])
-        key, actor = _change_record(node, req, self.version + 1)
+        key, actor = _change_record(node, req, self.version + 1, self.provenance)
         self.db.execute("UPDATE library_nodes SET records_json=? WHERE id=?", (_json(node["records"]), node["id"]))
         self.sync_files(self.files(node["id"]), actor)
         return {"node_id": node["id"], "record_id": key}

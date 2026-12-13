@@ -5,8 +5,9 @@ from pathlib import Path
 import sqlite3
 
 from .errors import ProjectError
+from .workflow_schema import additions
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 APPLICATION_ID = 0x53554241
 
 SCHEMA = (
@@ -132,7 +133,7 @@ class WorkspaceStore:
                         raise ProjectError("invalid_workspace", "Refusing to initialize a database containing unrelated tables")
                     for statement in SCHEMA:
                         connection.execute(statement)
-                    for statement in TRANSLATION_SCHEMA + CONTEXT_SCHEMA + LIBRARY_SCHEMA:
+                    for statement in TRANSLATION_SCHEMA + CONTEXT_SCHEMA + LIBRARY_SCHEMA + additions():
                         connection.execute(statement)
                     connection.execute(f"PRAGMA application_id = {APPLICATION_ID}")
                     connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
@@ -140,7 +141,7 @@ class WorkspaceStore:
                 connection.commit()
             if app_id != APPLICATION_ID:
                 raise ProjectError("invalid_workspace", "Database is not a Subtitle Assistant workspace")
-            if version not in (1, 2, 3, SCHEMA_VERSION):
+            if version not in (1, 2, 3, 4, SCHEMA_VERSION):
                 raise ProjectError("workspace_version_unsupported", "Workspace schema needs a supported migration", {
                     "found_version": version, "supported_version": SCHEMA_VERSION,
                 })

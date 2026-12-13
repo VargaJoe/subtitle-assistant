@@ -28,10 +28,17 @@ A [projektkönyvtárban](project-library.hu.md) a **＋** gombbal hozhatsz létr
 filmet, sorozatot vagy gyűjteményt. A **…** menüben átnevezhetsz, áthelyezhetsz
 és visszaállíthatóan törölhetsz. Egyszerre több SRT-t is megnyithatsz.
 
-Korábbi munkatérben a **Munkatér frissítése** gombbal kérhető a 4-es séma.
+Korábbi munkatérben a **Munkatér frissítése** gombbal kérhető az 5-ös séma.
 Előbb zárd be a régi klienseket. A frissítés ellenőrzött mentést készít, meglévő
 mentés esetén megáll. Ugyanahhoz a futó régi kiszolgálóhoz csatlakozva előbb
 a régi folyamatot kell leállítani a mentések befejezése után.
+
+## Évad vagy filmgyűjtemény fordítása
+
+1. Válaszd ki együtt a feliratokat. Az előnézetben ellenőrizd a nyelvpárt, az évadot, a számozást, a hiányokat és az SDH-jelölést. A hiányzó jelölés bizonytalan. Két vágat ugyanahhoz a filmhez tartozhat eltérő változatnévvel.
+2. Vedd fel a kijelölést a kívánt sorrendben. Az [agent](workflow-m4.md) a közös munkatérben végzi a fordítást. Amíg nem csatlakozik, a felület várakozik. A sor szüneteltetése az összes kijelölt részre hat. Az egyedi munka külön vezérelhető.
+3. A **Keresés és ellenőrzés** nézetben mindkét nyelven kereshetsz. A találatról a pontos jelzéshez ugorhatsz. A közös szabály és a javítások mentése előtt nézd át a hatásukat, majd válaszd a **Módosítás mentése** gombot. A védett célszövegre javaslat érkezhet. A ragozott névalak felvétele külön döntés az egyszeri elfogadástól.
+4. A **Futás és letöltések** nézet külön mutatja a kész fordításokat, az ellenőrzött fájlokat és a ZIP-et. Utólagos javításkor a szükséges fájlokat újra elő kell állítani. A ZIP csak kész SRT-ket tartalmaz. Mellette olvasható és gépi jelentés is elérhető. A jelölt munkaváltozat külön marad.
 
 ## Egy megszólítás javítása
 

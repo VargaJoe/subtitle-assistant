@@ -1,6 +1,20 @@
-# Felirateszköz v1.3 — projektkönyvtár és felügyelt fordítás
+# Felirateszköz v1.4 — évadok és filmgyűjtemények
 
-Az API verziója 1.3, a munkatér sémája 4. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+Az API verziója 1.4, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+
+## Teljes futás
+
+Az [agentes útmutató](workflow-m4.md) tartalmazza a futás indítását, az önálló folytatást és a letöltést. A CLI-ben a pont helyére szóköz kerül. Az API az azonos nevű műveletet és az arguments objektumot fogadja.
+
+| Műveletek | Eredmény |
+|---|---|
+| collection.plan, collection.apply | Előnézet és lenyomattal ellenőrzött, folytatható felvétel |
+| workflow.start, workflow.status, workflow.packet | Kijelölés, aktuális fázis, feladat és összetartozó egységek |
+| workflow.analyze, workflow.check, workflow.draft, workflow.resume | Jelenetek, ellenőrzés, vázlat és ellenőrzött beküldés |
+| review.search, review.impact, review.report, review.edit | Kétnyelvű keresés, előnézet, időzített lista és döntés |
+| delivery.status, delivery.publish, workflow.verify | Revízióhoz kötött fájlok, ZIP, két jelentés és visszaellenőrzés |
+
+Az importelőnézet, a csoportos felvétel és a futásindítás HTTP-korlátja 16 MiB. A többi műveleté 1 MiB. A CLI az írás előtt elmenti a pontos kérést. Bizonytalan kimenetelnél a válasz felső szintű request_id mezőjével kérd le a nyugtát. A helyi request reconcile ellenőrzi a kimenetet is. A workflow.resume nyugtája az elfogadott lépést igazolja. A csomag készültségét a workflow.status és a workflow.verify mutatja.
 
 ## Belépési pont és függőségek
 
@@ -32,11 +46,13 @@ M0 döntés: az eredeti fájl **byte-pontos archívuma a SQLite projekt rekordj�
 | Eredeti adatok | Eredeti byte-ok és SHA-256, indexek, szövegek és időzítés külön megőrzött adatok |
 | Munkaváltozat | Külön `source_text`, `start_ms`, `end_ms`, `source_revision`, `timing_revision`; `entry.edit` művelettel módosítható |
 | Revízió | Új projekt `revision=1`, `context_revision=0`; eredeti adatokra támaszkodó védelmek már működnek |
-| Séma | SQLite `application_id=0x53554241`, `user_version=3` |
+| Séma | SQLite `application_id=0x53554241`, `user_version=5` |
 
 Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. A v4 a könyvtárat, a közös szabályokat, a feliratok besorolását és a sorrendet tárolja. A korábbi feliratok önállóan jelennek meg az eredeti azonosítójukkal.
 
-A v1–v3 adatok a meglévő olvasó műveletekkel érhetők el. Szerkesztés előtt zárd be a régi klienseket, majd használd a `workspace migrate --expected-version 3` parancsot a `doctor` által jelzett verziószámmal (1, 2 vagy 3). A művelet írási zárolás mellett ellenőrzött SQLite-mentést készít. Meglévő `before-schema-vN.sqlite3` fájlt nem ír felül, idegen sémát nem alakít át.
+Az 5-ös séma tárolja az importbesorolást, a futás lépéseit, a vázlatokat, az ellenőrzési döntéseket, a javításokat és a hitelesített letöltések hivatkozásait.
+
+A v1–v4 adatok a meglévő olvasó műveletekkel érhetők el. Szerkesztés előtt zárd be a régi klienseket, majd használd a `workspace migrate --expected-version 4` parancsot a `doctor` által jelzett verziószámmal (1, 2, 3 vagy 4). A művelet írási zárolás mellett ellenőrzött SQLite-mentést készít. Meglévő `before-schema-vN.sqlite3` fájlt nem ír felül, idegen sémát nem alakít át.
 
 ## Projektkönyvtár és fordítási sor
 

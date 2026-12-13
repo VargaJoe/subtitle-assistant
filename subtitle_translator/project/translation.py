@@ -12,6 +12,7 @@ from .story import context_for_batch, glossary_notes, load_records, invalidate_e
 from .srt import MAX_INTEGER, parse_source, render_source
 from .store import SCHEMA_VERSION, TRANSLATION_SCHEMA, CONTEXT_SCHEMA, LIBRARY_SCHEMA
 from .queue import queue_guard
+from .workflow_schema import additions as workflow_additions
 
 FINAL = {"translated", "intentionally_preserved"}
 REVIEWED = {"agent_reviewed", "human_reviewed"}
@@ -206,7 +207,7 @@ class TranslationOperations:
         request_id = _request_id(request.get("request_id"))
         request["request_id"] = request_id
         fingerprint = _hash(_json(request).encode("utf-8"))
-        with self.store.connect(create=operation == "library.edit", require_version=SCHEMA_VERSION) as connection, connection:
+        with self.store.connect(create=operation in ("library.edit", "collection.apply"), require_version=SCHEMA_VERSION) as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             prior = _receipt(connection, request_id, operation, fingerprint)
             if prior:
@@ -217,8 +218,8 @@ class TranslationOperations:
         return {**result, "request_id": request_id, "replayed": False}
 
     def migrate_workspace(self, expected_version=1):
-        if type(expected_version) is not int or expected_version not in (1, 2, 3):
-            raise ProjectError("invalid_request", "Expected schema 1, 2 or 3")
+        if type(expected_version) is not int or expected_version not in (1, 2, 3, 4):
+            raise ProjectError("invalid_request", "Expected schema 1, 2, 3 or 4")
         with self.store.connect() as connection, connection:
             connection.execute("BEGIN IMMEDIATE")
             version = connection.execute("PRAGMA user_version").fetchone()[0]
@@ -244,102 +245,105 @@ class TranslationOperations:
             additions = TRANSLATION_SCHEMA if version == 1 else ()
             if version <= 2:
                 additions += CONTEXT_SCHEMA
-            for statement in additions + LIBRARY_SCHEMA:
+            if version <= 3:
+                additions += LIBRARY_SCHEMA
+            for statement in additions + workflow_additions():
                 connection.execute(statement)
             connection.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
         return {"schema_version": SCHEMA_VERSION, "migrated": True, "backup": str(backup)}
 
     def prepare_batch(self, request):
-        def action(connection, req):
-            _require(req, ("request_id", "project_id", "expected_project_revision"),
-                     ("max_chars", "context_before", "context_after", "actor", "entry_ids"))
-            project = _project(connection, req["project_id"])
-            _revision(project, req["expected_project_revision"])
-            actor = _actor(req.get("actor", "agent"))
-            queue_guard(connection, project["project_id"])
-            budget = req.get("max_chars", 6000)
-            before, after = req.get("context_before", 2), req.get("context_after", 2)
-            if isinstance(budget, bool) or not isinstance(budget, int) or not 100 <= budget <= 50000:
-                raise ProjectError("invalid_request", "max_chars must be between 100 and 50000")
-            if any(isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 10 for n in (before, after)):
-                raise ProjectError("invalid_request", "Context entry counts must be between 0 and 10")
-            job = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project["project_id"],)).fetchone()
-            if job and job["state"] in ("pause_requested", "paused", "cancelled"):
-                raise ProjectError("job_not_running", "Resume the project job before requesting a new batch", {"state": job["state"]})
-            if job and job["batch_id"]:
-                raise ProjectError("batch_already_prepared", "Fetch or cancel the active batch first", {"batch_id": job["batch_id"]})
-            entries = _entries(connection, project["project_id"])
-            units = translation_units(project["project_id"], [_public_entry(e) for e in entries])
-            selected, used = [], 0
-            lookup = {entry["entry_id"]: entry for entry in entries}
-            requested = req.get("entry_ids", [])
-            if "entry_ids" in req and (
-                    not isinstance(requested, list) or not requested
-                    or any(not isinstance(i, str) or i not in lookup for i in requested)
-                    or len(set(requested)) != len(requested)):
-                raise ProjectError("invalid_request", "Select distinct entries belonging to this project")
-            targets = set(requested)
-            records = load_records(connection, project["project_id"])
-            awaiting = {e["entry_id"] for proposal in pending_comparisons(connection, project["project_id"], units)
-                        if proposal["state"] == "pending" for e in proposal["entries"]}
-            for unit in units:
-                members = [lookup[i] for i in unit["entry_ids"]]
-                if targets:
-                    if targets.isdisjoint(unit["entry_ids"]):
-                        continue
-                elif not _ordinary_unit(members, awaiting, project["context_revision"]):
-                    # Superseded context requires a comparison. Never silently replace it.
-                    continue
-                errors = [error for profile in unit["formatting"] for error in profile["errors"]]
-                if errors:
-                    raise ProjectError("source_formatting_requires_review", "Source markup needs review before translation", {"issues": errors, "unit_id": unit["unit_id"]})
-                size = sum(len(e["source_text"]) for e in unit["source_entries"])
-                if not selected and size > budget:
-                    raise ProjectError("unit_too_large", "Increase the budget; a translation unit will not be cut", {"unit_id": unit["unit_id"], "source_chars": size})
-                if used + size > budget:
-                    if targets:
-                        raise ProjectError("selection_too_large", "Select fewer whole units or increase max_chars")
-                    break
-                unit["writable_entry_ids"] = [e["entry_id"] for e in members if targets or not e["protected"]]
-                unit_first = unit["source_entries"][0]["ordinal"] - 1
-                unit_last = unit["source_entries"][-1]["ordinal"]
-                unit["context_before"] = [_public_entry(e) for e in entries[max(0, unit_first-before):unit_first]]
-                unit["context_after"] = [_public_entry(e) for e in entries[unit_last:unit_last+after]]
-                selected.append(unit)
-                used += size
-            if not selected:
-                return {"batch": None, "complete": all(_final(e, project["context_revision"]) for e in entries),
-                        "remaining": sum(not _final(e, project["context_revision"]) for e in entries)}
-            batch_id = "batch_" + uuid.uuid4().hex
-            first = selected[0]["source_entries"][0]["ordinal"] - 1
-            last = selected[-1]["source_entries"][-1]["ordinal"]
-            payload = {"batch_id": batch_id, "project_id": project["project_id"],
-                       "mode": "proposal" if targets else "translation",
-                       "context": context_for_batch(records, selected, project["context_revision"]),
-                       "expected_project_revision": project["revision"], "context_revision": project["context_revision"],
-                       "source_sha256": project["source_sha256"], "units": selected,
-                       "context_before": [_public_entry(e) for e in entries[max(0, first-before):first]],
-                       "context_after": [_public_entry(e) for e in entries[last:last+after]],
-                       "state": "prepared", "source_chars": used}
-            connection.execute("INSERT INTO batches VALUES (?, ?, ?, ?, ?, 'prepared', ?)",
-                               (batch_id, project["project_id"], project["revision"], project["context_revision"], _json(payload), _now()))
+        return self._mutate("batch.prepare", request, self._prepare_action)
+
+    def _prepare_action(self, connection, req):
+        _require(req, ("request_id", "project_id", "expected_project_revision"),
+                 ("max_chars", "context_before", "context_after", "actor", "entry_ids"))
+        project = _project(connection, req["project_id"])
+        _revision(project, req["expected_project_revision"])
+        actor = _actor(req.get("actor", "agent"))
+        queue_guard(connection, project["project_id"])
+        budget = req.get("max_chars", 6000)
+        before, after = req.get("context_before", 2), req.get("context_after", 2)
+        if isinstance(budget, bool) or not isinstance(budget, int) or not 100 <= budget <= 50000:
+            raise ProjectError("invalid_request", "max_chars must be between 100 and 50000")
+        if any(isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= 10 for n in (before, after)):
+            raise ProjectError("invalid_request", "Context entry counts must be between 0 and 10")
+        job = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project["project_id"],)).fetchone()
+        if job and job["state"] in ("pause_requested", "paused", "cancelled"):
+            raise ProjectError("job_not_running", "Resume the project job before requesting a new batch", {"state": job["state"]})
+        if job and job["batch_id"]:
+            raise ProjectError("batch_already_prepared", "Fetch or cancel the active batch first", {"batch_id": job["batch_id"]})
+        entries = _entries(connection, project["project_id"])
+        units = translation_units(project["project_id"], [_public_entry(e) for e in entries])
+        selected, used = [], 0
+        lookup = {entry["entry_id"]: entry for entry in entries}
+        requested = req.get("entry_ids", [])
+        if "entry_ids" in req and (
+                not isinstance(requested, list) or not requested
+                or any(not isinstance(i, str) or i not in lookup for i in requested)
+                or len(set(requested)) != len(requested)):
+            raise ProjectError("invalid_request", "Select distinct entries belonging to this project")
+        targets = set(requested)
+        records = load_records(connection, project["project_id"])
+        awaiting = {e["entry_id"] for proposal in pending_comparisons(connection, project["project_id"], units)
+                    if proposal["state"] == "pending" for e in proposal["entries"]}
+        for unit in units:
+            members = [lookup[i] for i in unit["entry_ids"]]
             if targets:
-                # This is a queued request, not a heartbeat from a translating agent.
-                connection.execute(
-                    """INSERT INTO jobs VALUES (?, 'pending', '', 'waiting', ?, NULL, 120, 0)
-                       ON CONFLICT(project_id) DO UPDATE SET state='pending', phase='waiting',
-                       batch_id=excluded.batch_id, last_seen=NULL, agent_label='',
-                       activity_revision=jobs.activity_revision+1""", (project["project_id"], batch_id))
-                return {"batch": payload}
+                if targets.isdisjoint(unit["entry_ids"]):
+                    continue
+            elif not _ordinary_unit(members, awaiting, project["context_revision"]):
+                # Superseded context requires a comparison. Never silently replace it.
+                continue
+            errors = [error for profile in unit["formatting"] for error in profile["errors"]]
+            if errors:
+                raise ProjectError("source_formatting_requires_review", "Source markup needs review before translation", {"issues": errors, "unit_id": unit["unit_id"]})
+            size = sum(len(e["source_text"]) for e in unit["source_entries"])
+            if not selected and size > budget:
+                raise ProjectError("unit_too_large", "Increase the budget; a translation unit will not be cut", {"unit_id": unit["unit_id"], "source_chars": size})
+            if used + size > budget:
+                if targets:
+                    raise ProjectError("selection_too_large", "Select fewer whole units or increase max_chars")
+                break
+            unit["writable_entry_ids"] = [e["entry_id"] for e in members if targets or not e["protected"]]
+            unit_first = unit["source_entries"][0]["ordinal"] - 1
+            unit_last = unit["source_entries"][-1]["ordinal"]
+            unit["context_before"] = [_public_entry(e) for e in entries[max(0, unit_first-before):unit_first]]
+            unit["context_after"] = [_public_entry(e) for e in entries[unit_last:unit_last+after]]
+            selected.append(unit)
+            used += size
+        if not selected:
+            return {"batch": None, "complete": all(_final(e, project["context_revision"]) for e in entries),
+                    "remaining": sum(not _final(e, project["context_revision"]) for e in entries)}
+        batch_id = "batch_" + uuid.uuid4().hex
+        first = selected[0]["source_entries"][0]["ordinal"] - 1
+        last = selected[-1]["source_entries"][-1]["ordinal"]
+        payload = {"batch_id": batch_id, "project_id": project["project_id"],
+                   "mode": "proposal" if targets else "translation",
+                   "context": context_for_batch(records, selected, project["context_revision"]),
+                   "expected_project_revision": project["revision"], "context_revision": project["context_revision"],
+                   "source_sha256": project["source_sha256"], "units": selected,
+                   "context_before": [_public_entry(e) for e in entries[max(0, first-before):first]],
+                   "context_after": [_public_entry(e) for e in entries[last:last+after]],
+                   "state": "prepared", "source_chars": used}
+        connection.execute("INSERT INTO batches VALUES (?, ?, ?, ?, ?, 'prepared', ?)",
+                           (batch_id, project["project_id"], project["revision"], project["context_revision"], _json(payload), _now()))
+        if targets:
+            # This is a queued request, not a heartbeat from a translating agent.
             connection.execute(
-                """INSERT INTO jobs VALUES (?, 'running', ?, 'translating', ?, ?, 120, 1)
-                   ON CONFLICT(project_id) DO UPDATE SET state='running', agent_label=excluded.agent_label,
-                   phase='translating', batch_id=excluded.batch_id, last_seen=excluded.last_seen,
-                   activity_revision=jobs.activity_revision+1""",
-                (project["project_id"], actor, batch_id, time.time()),
-            )
+                """INSERT INTO jobs VALUES (?, 'pending', '', 'waiting', ?, NULL, 120, 0)
+                   ON CONFLICT(project_id) DO UPDATE SET state='pending', phase='waiting',
+                   batch_id=excluded.batch_id, last_seen=NULL, agent_label='',
+                   activity_revision=jobs.activity_revision+1""", (project["project_id"], batch_id))
             return {"batch": payload}
-        return self._mutate("batch.prepare", request, action)
+        connection.execute(
+            """INSERT INTO jobs VALUES (?, 'running', ?, 'translating', ?, ?, 120, 1)
+               ON CONFLICT(project_id) DO UPDATE SET state='running', agent_label=excluded.agent_label,
+               phase='translating', batch_id=excluded.batch_id, last_seen=excluded.last_seen,
+               activity_revision=jobs.activity_revision+1""",
+            (project["project_id"], actor, batch_id, time.time()),
+        )
+        return {"batch": payload}
 
     def get_batch(self, batch_id):
         with self.store.connect(require_version=2) as connection:
@@ -351,93 +355,94 @@ class TranslationOperations:
             return {"batch": payload}
 
     def submit_batch(self, request):
-        def action(connection, req):
-            _require(req, ("request_id", "batch_id", "expected_project_revision", "source_sha256", "context_revision", "translations"), ("actor",))
-            row = connection.execute("SELECT * FROM batches WHERE batch_id=?", (req["batch_id"],)).fetchone()
-            if row is None:
-                raise ProjectError("batch_not_found", "Batch does not exist")
-            project = _project(connection, row["project_id"])
-            _revision(project, req["expected_project_revision"])
-            queue_guard(connection, project["project_id"])
-            if row["state"] != "prepared" or row["project_revision"] != project["revision"]:
-                raise ProjectError("batch_stale", "Batch must be prepared again")
-            if (req["source_sha256"] != project["source_sha256"] or type(req["context_revision"]) is not int
-                    or req["context_revision"] != project["context_revision"]):
-                raise ProjectError("batch_stale", "Source or context version does not match")
-            job = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project["project_id"],)).fetchone()
-            if job and job["state"] in ("paused", "cancelled"):
-                raise ProjectError("job_not_running", "The job no longer accepts this submission")
-            actor = _actor(req.get("actor", "agent"))
-            payload = json.loads(row["payload_json"])
-            proposing = payload.get("mode") == "proposal"
-            submitted = req["translations"]
-            if not isinstance(submitted, list) or len(submitted) != len(payload["units"]):
-                raise ProjectError("batch_incomplete", "Every translation unit must be returned exactly once")
-            by_unit = {}
-            for item in submitted:
-                _require(item, ("unit_id", "entries"))
-                if not isinstance(item["unit_id"], str):
-                    raise ProjectError("invalid_request", "unit_id must be a string")
-                if item["unit_id"] in by_unit:
-                    raise ProjectError("duplicate_translation", "Duplicate unit_id")
-                by_unit[item["unit_id"]] = item["entries"]
-            if set(by_unit) != {u["unit_id"] for u in payload["units"]}:
-                raise ProjectError("batch_incomplete", "Unknown or missing translation unit")
-            all_entries = {e["entry_id"]: e for e in _entries(connection, project["project_id"])}
-            changes, warnings = [], []
+        return self._mutate("batch.submit", request, self._submit_action)
+
+    def _submit_action(self, connection, req):
+        _require(req, ("request_id", "batch_id", "expected_project_revision", "source_sha256", "context_revision", "translations"), ("actor",))
+        row = connection.execute("SELECT * FROM batches WHERE batch_id=?", (req["batch_id"],)).fetchone()
+        if row is None:
+            raise ProjectError("batch_not_found", "Batch does not exist")
+        project = _project(connection, row["project_id"])
+        _revision(project, req["expected_project_revision"])
+        queue_guard(connection, project["project_id"])
+        if row["state"] != "prepared" or row["project_revision"] != project["revision"]:
+            raise ProjectError("batch_stale", "Batch must be prepared again")
+        if (req["source_sha256"] != project["source_sha256"] or type(req["context_revision"]) is not int
+                or req["context_revision"] != project["context_revision"]):
+            raise ProjectError("batch_stale", "Source or context version does not match")
+        job = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project["project_id"],)).fetchone()
+        if job and job["state"] in ("paused", "cancelled"):
+            raise ProjectError("job_not_running", "The job no longer accepts this submission")
+        actor = _actor(req.get("actor", "agent"))
+        payload = json.loads(row["payload_json"])
+        proposing = payload.get("mode") == "proposal"
+        submitted = req["translations"]
+        if not isinstance(submitted, list) or len(submitted) != len(payload["units"]):
+            raise ProjectError("batch_incomplete", "Every translation unit must be returned exactly once")
+        by_unit = {}
+        for item in submitted:
+            _require(item, ("unit_id", "entries"))
+            if not isinstance(item["unit_id"], str):
+                raise ProjectError("invalid_request", "unit_id must be a string")
+            if item["unit_id"] in by_unit:
+                raise ProjectError("duplicate_translation", "Duplicate unit_id")
+            by_unit[item["unit_id"]] = item["entries"]
+        if set(by_unit) != {u["unit_id"] for u in payload["units"]}:
+            raise ProjectError("batch_incomplete", "Unknown or missing translation unit")
+        all_entries = {e["entry_id"]: e for e in _entries(connection, project["project_id"])}
+        changes, warnings = [], []
+        for unit in payload["units"]:
+            mapped = by_unit[unit["unit_id"]]
+            if not isinstance(mapped, list):
+                raise ProjectError("invalid_request", "Unit entries must be an array")
+            seen = set()
+            for item in mapped:
+                _require(item, ("entry_id", "text", "state", "review_state"))
+                entry_id = item["entry_id"]
+                if not isinstance(entry_id, str):
+                    raise ProjectError("invalid_request", "entry_id must be a string")
+                if entry_id in seen:
+                    raise ProjectError("duplicate_translation", "Duplicate entry_id")
+                seen.add(entry_id)
+                if entry_id not in unit["writable_entry_ids"]:
+                    raise ProjectError("unexpected_entry", "Entry is not writable in this unit")
+                if item["state"] not in ("translated", "draft", "intentionally_preserved", "needs_review") or item["review_state"] not in ("unchecked", "agent_reviewed", "human_reviewed"):
+                    raise ProjectError("invalid_request", "Unsupported translation/review state")
+                entry = all_entries[entry_id]
+                if entry.get("protected") and not proposing:
+                    raise ProjectError("manual_edit_protected", "A manual target edit cannot be overwritten")
+                item = {**item, "text": _safe_text(entry, item["text"])}
+                if item["state"] in FINAL and item["review_state"] not in REVIEWED:
+                    raise ProjectError("review_required", "Final translation needs an explicit review state")
+                if item["state"] == "intentionally_preserved" and profiles([item["text"]])[0]["plain"] != profiles([entry["source_text"]])[0]["plain"]:
+                    raise ProjectError("invalid_translation", "Intentionally preserved text must match the source")
+                changes.append((entry, item))
+            if seen != set(unit["writable_entry_ids"]):
+                raise ProjectError("batch_incomplete", "Missing timed entries; no padding or positional shift is allowed")
+            warnings.extend(validate_mapping(unit, mapped))
+            warnings.extend(glossary_notes(payload, unit, mapped))
+        proposal_ids = []
+        if proposing:
+            by_id = {entry["entry_id"]: item for entry, item in changes}
             for unit in payload["units"]:
-                mapped = by_unit[unit["unit_id"]]
-                if not isinstance(mapped, list):
-                    raise ProjectError("invalid_request", "Unit entries must be an array")
-                seen = set()
-                for item in mapped:
-                    _require(item, ("entry_id", "text", "state", "review_state"))
-                    entry_id = item["entry_id"]
-                    if not isinstance(entry_id, str):
-                        raise ProjectError("invalid_request", "entry_id must be a string")
-                    if entry_id in seen:
-                        raise ProjectError("duplicate_translation", "Duplicate entry_id")
-                    seen.add(entry_id)
-                    if entry_id not in unit["writable_entry_ids"]:
-                        raise ProjectError("unexpected_entry", "Entry is not writable in this unit")
-                    if item["state"] not in ("translated", "draft", "intentionally_preserved", "needs_review") or item["review_state"] not in ("unchecked", "agent_reviewed", "human_reviewed"):
-                        raise ProjectError("invalid_request", "Unsupported translation/review state")
-                    entry = all_entries[entry_id]
-                    if entry.get("protected") and not proposing:
-                        raise ProjectError("manual_edit_protected", "A manual target edit cannot be overwritten")
-                    item = {**item, "text": _safe_text(entry, item["text"])}
-                    if item["state"] in FINAL and item["review_state"] not in REVIEWED:
-                        raise ProjectError("review_required", "Final translation needs an explicit review state")
-                    if item["state"] == "intentionally_preserved" and profiles([item["text"]])[0]["plain"] != profiles([entry["source_text"]])[0]["plain"]:
-                        raise ProjectError("invalid_translation", "Intentionally preserved text must match the source")
-                    changes.append((entry, item))
-                if seen != set(unit["writable_entry_ids"]):
-                    raise ProjectError("batch_incomplete", "Missing timed entries; no padding or positional shift is allowed")
-                warnings.extend(validate_mapping(unit, mapped))
-                warnings.extend(glossary_notes(payload, unit, mapped))
-            proposal_ids = []
-            if proposing:
-                by_id = {entry["entry_id"]: item for entry, item in changes}
-                for unit in payload["units"]:
-                    proposal_id = "proposal_" + uuid.uuid4().hex
-                    proposal_ids.append(proposal_id)
-                    items = [{**by_id[e["entry_id"]], "before": e} for e in unit["source_entries"]]
-                    connection.execute("INSERT INTO proposals VALUES (?,?,?,?,?,'pending',?,?,NULL,NULL)",
-                                       (proposal_id, project["project_id"], row["batch_id"], actor,
-                                        project["context_revision"], _json(items), _now()))
-            else:
-                _apply_translations(connection, project, changes, actor)
-            connection.execute("UPDATE batches SET state='submitted' WHERE batch_id=?", (row["batch_id"],))
-            revision = _advance(connection, project["project_id"])
-            remaining = sum(not _final(e, project["context_revision"]) for e in _entries(connection, project["project_id"]))
-            state = "paused" if job and job["state"] == "pause_requested" else "pending" if remaining else "completed"
-            connection.execute("UPDATE jobs SET state=?, phase=?, last_seen=?, agent_label=? WHERE project_id=?",
-                               (state, "finished" if not remaining else "waiting", time.time(),
-                                actor if proposing else job["agent_label"], project["project_id"]))
-            # These are application review warnings, not source-parser Diagnostic objects.
-            return {"project_id": project["project_id"], "revision": revision, "submitted_entries": len(changes),
-                    "remaining": remaining, "review_notes": warnings, "proposal_ids": proposal_ids}
-        return self._mutate("batch.submit", request, action)
+                proposal_id = "proposal_" + uuid.uuid4().hex
+                proposal_ids.append(proposal_id)
+                items = [{**by_id[e["entry_id"]], "before": e} for e in unit["source_entries"]]
+                connection.execute("INSERT INTO proposals VALUES (?,?,?,?,?,'pending',?,?,NULL,NULL)",
+                                   (proposal_id, project["project_id"], row["batch_id"], actor,
+                                    project["context_revision"], _json(items), _now()))
+        else:
+            _apply_translations(connection, project, changes, actor)
+        connection.execute("UPDATE batches SET state='submitted' WHERE batch_id=?", (row["batch_id"],))
+        revision = _advance(connection, project["project_id"])
+        remaining = sum(not _final(e, project["context_revision"]) for e in _entries(connection, project["project_id"]))
+        state = "paused" if job and job["state"] == "pause_requested" else "pending" if remaining else "completed"
+        connection.execute("UPDATE jobs SET state=?, phase=?, last_seen=?, agent_label=? WHERE project_id=?",
+                           (state, "finished" if not remaining else "waiting", time.time(),
+                            actor if proposing else job["agent_label"], project["project_id"]))
+        # These are application review warnings, not source-parser Diagnostic objects.
+        return {"project_id": project["project_id"], "revision": revision, "submitted_entries": len(changes),
+                "remaining": remaining, "review_notes": warnings, "proposal_ids": proposal_ids}
 
     def _edit_action(self, connection, req):
         _require(req, ("request_id", "project_id", "entry_id", "expected_project_revision", "changes"), ("actor",))
@@ -532,7 +537,14 @@ class TranslationOperations:
         with self.store.connect(require_version=2) as connection:
             _project(connection, project_id)
             rows = connection.execute("SELECT change_id, actor, before_json, after_json, created_at FROM changes WHERE project_id=? AND entry_id=? ORDER BY rowid", (project_id, entry_id))
-            return {"items": [{"change_id": r["change_id"], "actor": r["actor"], "before": json.loads(r["before_json"]), "after": json.loads(r["after_json"]), "created_at": r["created_at"]} for r in rows]}
+            items = [{"change_id": r["change_id"], "actor": r["actor"], "before": json.loads(r["before_json"]), "after": json.loads(r["after_json"]), "created_at": r["created_at"]} for r in rows]
+            if connection.execute("PRAGMA user_version").fetchone()[0] >= 5:
+                for item in items:
+                    correction = connection.execute("SELECT correction_id,reason,request_id FROM corrections WHERE change_id=?",
+                                                    (item["change_id"],)).fetchone()
+                    if correction:
+                        item.update(dict(correction))
+            return {"items": items}
 
     def job_activity(self, request):
         def action(connection, req):
@@ -596,14 +608,7 @@ class TranslationOperations:
         with self.store.connect(require_version=2) as connection:
             connection.execute("BEGIN")
             project = _project(connection, project_id)
-            row = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project_id,)).fetchone()
-            result = dict(row) if row else {"project_id": project_id, "state": "pending", "agent_label": "", "phase": "waiting", "batch_id": None, "last_seen": None, "ttl_seconds": 120, "activity_revision": 0}
-            result["freshness"] = "unknown" if result["last_seen"] is None else "fresh" if time.time() - result["last_seen"] <= result["ttl_seconds"] else "stale"
-            entries = _entries(connection, project_id)
-            result["completed_entries"] = sum(_final(e, project["context_revision"]) for e in entries)
-            result["total_entries"] = len(entries)
-            result["project_revision"] = project["revision"]
-            return result
+            return job_info(connection, project)
 
     def translation_issues(self, project_id, limit=50, cursor=None):
         offset = _page(limit, cursor)
@@ -618,3 +623,15 @@ class TranslationOperations:
                                    "stale_reasons": _stale_reasons(entry, project["context_revision"])})
             return {"items": issues[offset:offset+limit], "total": len(issues),
                     "next_cursor": str(offset+limit) if offset+limit < len(issues) else None}
+
+
+def job_info(connection, project):
+    project_id = project["project_id"]
+    row = connection.execute("SELECT * FROM jobs WHERE project_id=?", (project_id,)).fetchone()
+    result = dict(row) if row else {"project_id": project_id, "state": "pending", "agent_label": "", "phase": "waiting", "batch_id": None, "last_seen": None, "ttl_seconds": 120, "activity_revision": 0}
+    result["freshness"] = "unknown" if result["last_seen"] is None else "fresh" if time.time() - result["last_seen"] <= result["ttl_seconds"] else "stale"
+    entries = _entries(connection, project_id)
+    result["completed_entries"] = sum(_final(e, project["context_revision"]) for e in entries)
+    result["total_entries"] = len(entries)
+    result["project_revision"] = project["revision"]
+    return result

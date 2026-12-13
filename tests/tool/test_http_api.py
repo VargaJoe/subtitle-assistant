@@ -15,7 +15,7 @@ import uuid
 
 from subtitle_translator.project.errors import ProjectError
 from subtitle_translator.project.http_api import (
-    APPLICATION, CONNECTION_FILE, MAX_BODY, api_request, serve_api, stop_api,
+    APPLICATION, CONNECTION_FILE, MAX_BODY, api_request, serve_api, stop_api, probe_api, _dispatch,
 )
 
 
@@ -141,6 +141,51 @@ class HttpApiTests(unittest.TestCase):
         call("proposal.decide", project_id=pid, expected_project_revision=3,
              proposal_id=proposal["proposal_id"], decision="accept")
         self.assertEqual(call("entry.list", project_id=pid)["items"][0]["target"]["text"], "Jó napot!")
+
+    def test_diagnostics_and_real_cli_probe(self):
+        self.assertEqual([item["phase"] for item in self.ready["data"]["checks"]],
+                         ["registration", "health", "doctor"])
+        process = subprocess.run([sys.executable, "-S", "-m", "subtitle_translator.tool", "api", "probe",
+                                  "--workspace", str(self.workspace), "--json"], cwd=ROOT, capture_output=True)
+        self.assertTrue(json.loads(process.stdout)["ok"], process.stderr)
+        path = self.workspace / CONNECTION_FILE
+        try:
+            for field, stage in (("token", "doctor"), ("instance_id", "health")):
+                path.write_text(json.dumps({**self.registration, field: uuid.uuid4().hex}))
+                with self.assertRaises(ProjectError) as caught:
+                    probe_api(self.workspace)
+                self.assertEqual(caught.exception.details["phase"], stage)
+                self.assertNotIn(self.registration["token"], str(caught.exception.details))
+        finally:
+            path.write_text(json.dumps(self.registration))
+        self.assertEqual(probe_api(self.workspace)["state"], "ready")
+
+    def test_browser_and_nested_sources_cannot_select_server_files(self):
+        from subtitle_translator.project.service import ProjectService
+        for op, args in (("collection.plan", {"folder": str(self.allowed)}),
+                         ("workflow.start", {"source": {"paths": [str(self.source)]}})):
+            response = _dispatch(ProjectService(self.workspace), op, args, self.allowed, browser=True)
+            self.assertEqual(response["error"]["code"], "path_outside_allowed_root")
+        response = api_request(self.workspace, "workflow.start", {"source": {"folder": ".."}})
+        self.assertEqual(response["error"]["code"], "path_outside_allowed_root")
+
+    def test_timeout_after_committed_request_recovers_on_direct_cli(self):
+        from unittest.mock import patch
+        from subtitle_translator.project.http_api import _request
+        def lose_reply(*args):
+            _request(*args)
+            raise TimeoutError
+        with patch("subtitle_translator.project.http_api._request", side_effect=lose_reply):
+            response = api_request(self.workspace, "project.import", {"input_path": str(self.source)})
+        self.assertFalse(response["ok"])
+        key = response["request_id"]
+        process = subprocess.run([sys.executable, "-S", "-m", "subtitle_translator.tool", "request", "reconcile",
+                                  "--request-id", key, "--workspace", str(self.workspace), "--json"],
+                                 cwd=ROOT, capture_output=True)
+        result = json.loads(process.stdout)
+        self.assertEqual(result["data"]["next"], "done")
+        self.assertEqual(result["request_id"], key)
+        self.assertEqual(len(api_request(self.workspace, "project.list", {})["data"]["items"]), 1)
 
     def test_authentication_rejects_reads_writes_and_shutdown(self):
         for path, payload in (("/api/v1/capabilities", None),

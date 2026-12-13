@@ -4,9 +4,12 @@ import argparse
 import json
 from pathlib import Path
 import sys
-import uuid
+import time
 
+from .project.common import _request_id
 from .project.errors import ProjectError
+from .project.operations import NEW_OPERATIONS, READS, WRITES
+from .project.recovery import backup_workspace, restore_workspace, remember, reconcile
 from .project.service import API_VERSION, ProjectService
 
 
@@ -116,6 +119,58 @@ def build_parser():
     migrate = workspace.add_parser("migrate")
     migrate.add_argument("--expected-version", type=int, default=1)
     _common(migrate)
+    backup = workspace.add_parser("backup")
+    backup.add_argument("--output", required=True)
+    _common(backup)
+    restore = workspace.add_parser("restore")
+    restore.add_argument("--input", required=True)
+    restore.add_argument("--sha256", required=True)
+    _common(restore)
+    groups = {}
+    for operation in NEW_OPERATIONS:
+        name, action = operation.split(".")
+        if name not in groups:
+            groups[name] = commands.add_parser(name).add_subparsers(dest="action", required=True)
+        leaf = groups[name].add_parser(action)
+        _common(leaf)
+        leaf.add_argument("--request", required=name != "workflow", help="JSON file or - for stdin")
+        if operation == "review.report":
+            leaf.add_argument("--output", help="Export all matching timecoded findings to a new JSON file")
+        if name != "workflow":
+            continue
+        if action != "start":
+            leaf.add_argument("--run-id")
+        if operation in WRITES:
+            leaf.add_argument("--request-id")
+            leaf.add_argument("--actor")
+        if action in ("resume", "packet", "draft", "check"):
+            leaf.add_argument("--batch-id")
+            leaf.add_argument("--changed-only", action="store_true")
+        if action in ("packet", "draft", "check", "analyze"):
+            leaf.add_argument("--part", type=int)
+        if action in ("resume", "packet", "analyze"):
+            leaf.add_argument("--ticket")
+        if action == "verify":
+            leaf.add_argument("--folder", help="Compare the entire original folder by SHA-256")
+        elif action == "packet":
+            leaf.add_argument("--plain", action="store_true", help="Compact UTF-8 agent exchange")
+            leaf.add_argument("--brief", action="store_true", help="Print context and ticket only")
+        elif action == "status":
+            leaf.add_argument("--history", action="store_true")
+            leaf.add_argument("--brief", action="store_true", help="Omit the full selection and job details")
+            leaf.add_argument("--wait-for", choices=("context", "analyzed", "translation", "drafted", "finished"))
+            leaf.add_argument("--timeout", type=int, default=300, help="Local wait limit in seconds, up to 1800")
+        elif action == "analyze":
+            leaf.add_argument("--scenes", nargs="+")
+        elif action == "resume":
+            leaf.add_argument("--story")
+            leaf.add_argument("--scenes", nargs="+", help="Files with one start ordinal and description per line")
+            leaf.add_argument("--answers", nargs="+", help="One UTF-8 answer file per part, in order")
+            leaf.add_argument("--reviewed", action="store_true", help="Confirm agent review of the entire batch")
+        elif action in ("check", "draft"):
+            if action == "draft":
+                leaf.add_argument("--reviewed", action="store_true", help="Record a language check for this section")
+            leaf.add_argument("--answer", help="One UTF-8 answer file")
     api = commands.add_parser("api").add_subparsers(dest="action", required=True)
     serve = api.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
@@ -126,6 +181,7 @@ def build_parser():
     call.add_argument("--request", required=True)
     _common(call)
     _common(api.add_parser("stop"))
+    _common(api.add_parser("probe"))
     gui = commands.add_parser("gui", help="Launch the local supervised subtitle editor")
     gui.add_argument("--host", default="127.0.0.1")
     gui.add_argument("--port", type=int, default=0)
@@ -137,18 +193,59 @@ def build_parser():
     receipt = request_actions.add_parser("receipt")
     receipt.add_argument("--request-id", required=True)
     _common(receipt)
+    inspect_request = request_actions.add_parser("reconcile")
+    inspect_request.add_argument("--request-id", required=True)
+    _common(inspect_request)
     return parser
+
+
+def _watch(service, args):
+    if not 1 <= args.timeout <= 1800:
+        raise ProjectError("invalid_arguments", "Choose a wait limit of 1 to 1800 seconds")
+    deadline = time.monotonic() + args.timeout
+    while True:
+        state = service.workflow_status(args.request_data)
+        phase, parts = state["phase"], state.get("parts")
+        ready = {phase}
+        if phase == "context" and len(state["analysis"]) == parts:
+            ready.add("analyzed")
+        if phase == "translation" and state.get("batch_id") and len(state["draft_parts"]) == parts:
+            ready.add("drafted")
+        if phase == "translation" and not state.get("batch_id"):
+            ready.discard("translation")
+        if not args.wait_for or args.wait_for in ready or state["state"] != "running":
+            break
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            state["wait_timed_out"] = True
+            break
+        time.sleep(min(2, remaining))
+    if args.brief:
+        for key in ("project_ids", "queue", "job"):
+            state.pop(key, None)
+    return state
 
 
 def _run(args):
     service = ProjectService(args.workspace)
+    operation = args.command + "." + getattr(args, "action", "")
+    if operation == "workflow.status":
+        return _watch(service, args)
+    if operation == "review.report" and args.output:
+        return service.export_review(args.request_data, args.output)
+    if operation in NEW_OPERATIONS:
+        return getattr(service, NEW_OPERATIONS[operation])(args.request_data)
     if args.command == "capabilities":
         return service.capabilities()
     if args.command == "doctor":
         return service.doctor()
     if args.command == "request":
-        return service.receipt(args.request_id)
+        return reconcile(service, args.request_id) if args.action == "reconcile" else service.receipt(args.request_id)
     if args.command == "workspace":
+        if args.action == "backup":
+            return backup_workspace(args.workspace, args.output)
+        if args.action == "restore":
+            return restore_workspace(args.workspace, args.input, args.sha256)
         return service.migrate_workspace(args.expected_version)
     if args.command == "library":
         return service.get_library() if args.action == "get" else service.edit_library(args.request_data)
@@ -212,6 +309,38 @@ def _read_request(path):
     return result
 
 
+def _workflow_args(args):
+    result = {}
+    for name in ("request_id", "actor", "folder", "run_id", "batch_id", "part", "ticket", "story",
+                 "history", "changed_only", "reviewed"):
+        value = getattr(args, name, None)
+        if value is not None and value is not False:
+            result[name] = value
+
+    def read(path):
+        try:
+            return Path(path).read_text(encoding="utf-8-sig")
+        except UnicodeError as exc:
+            raise ProjectError("invalid_request", "Expected UTF-8 text") from exc
+
+    if getattr(args, "answer", None):
+        result["answer"] = read(args.answer)
+    if getattr(args, "answers", None):
+        result["answers"] = [read(path) for path in args.answers]
+    if getattr(args, "scenes", None):
+        scenes = []
+        for path in args.scenes:
+            for line in read(path).splitlines():
+                start, _, value = line.partition(" ")
+                if not start.isdecimal() or len(start) > 9 or not value.strip():
+                    raise ProjectError("invalid_context", "Expected a scene start ordinal and description")
+                scenes.append({"start": int(start), "value": value})
+        result["scenes"] = scenes
+    if args.request and result:
+        raise ProjectError("invalid_request", "Use a JSON request or individual flags")
+    return result
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     json_output = "--json" in argv
@@ -230,10 +359,13 @@ def main(argv=None):
                 print("Subtitle Assistant ready: " + result["ui_url"])
             return 0
         if args.command == "api":
-            from .project.http_api import api_request, serve_api, stop_api
+            from .project.http_api import api_request, serve_api, stop_api, probe_api
             if args.action == "serve":
                 return serve_api(args.workspace, args.host, args.port, args.allowed_root)
-            if args.action == "stop":
+            if args.action == "probe":
+                response = {"ok": True, "api_version": API_VERSION, "request_id": None,
+                            "data": probe_api(args.workspace), "warnings": []}
+            elif args.action == "stop":
                 response = stop_api(args.workspace)
             else:
                 payload = _read_request(args.request)
@@ -242,22 +374,27 @@ def main(argv=None):
                 response = api_request(args.workspace, payload["operation"], payload["arguments"])
             print(json.dumps(response, ensure_ascii=True))
             return 0 if response["ok"] else 1
+        operation = args.command + "." + getattr(args, "action", "")
         if hasattr(args, "request"):
-            args.request_data = _read_request(args.request)
-            try:
-                request_id = str(uuid.UUID(str(args.request_data.get("request_id")))) if args.request_data.get("request_id") else str(uuid.uuid4())
-            except ValueError as exc:
-                raise ProjectError("invalid_request_id", "request_id must be a UUID") from exc
-            args.request_data["request_id"] = request_id
+            flags = _workflow_args(args) if args.command == "workflow" else {}
+            args.request_data = _read_request(args.request) if args.request else flags
+            if operation not in READS:
+                request_id = _request_id(args.request_data.get("request_id"))
+                args.request_data["request_id"] = request_id
+                remember(args.workspace, operation, args.request_data)
         if args.command == "project" and args.action in ("import", "export"):
-            # Return the operation ID even if publication/receipt recording fails.
-            # Clients can then query a pending receipt instead of inventing a retry.
-            try:
-                request_id = str(uuid.UUID(args.request_id)) if args.request_id else str(uuid.uuid4())
-            except ValueError as exc:
-                raise ProjectError("invalid_request_id", "request_id must be a UUID") from exc
-            args.request_id = request_id
+            request_id = args.request_id = _request_id(args.request_id)
+            payload = (dict(input_path=str(Path(args.input).resolve()), source_language=args.source,
+                            target_language=args.target, name=args.name, encoding=args.encoding)
+                       if args.action == "import" else
+                       dict(project_id=args.project, output_path=str(Path(args.output).resolve()),
+                            variant=args.variant, expected_revision=args.expected_revision))
+            remember(args.workspace, operation, dict(payload, request_id=request_id))
         result = _run(args)
+        if operation == "workflow.packet" and (args.plain or args.brief) and not json_output:
+            from .project.packets import compact
+            sys.stdout.buffer.write((compact(result, args.brief) + "\n").encode())
+            return 0
         request_id = result.pop("request_id", None)
         warnings = result.pop("warnings", [])
         response = {"ok": True, "api_version": API_VERSION, "request_id": request_id,

@@ -41,9 +41,40 @@ class ContractTests(unittest.TestCase):
         self.assertCountEqual([r["properties"]["operation"]["const"] for r in requests], data["operations"])
         self.assertCountEqual(SCHEMA["$defs"]["OperationName"]["enum"], data["operations"])
         self.assertCountEqual(OPERATIONS, data["operations"])
-        for version in (1, 2, 3):
+        for version in (1, 2, 3, 4):
             validator("MigrationArguments").validate({"expected_version": version})
-        self.assertFalse(validator("MigrationArguments").is_valid({"expected_version": 4}))
+        self.assertFalse(validator("MigrationArguments").is_valid({"expected_version": 5}))
+
+    def test_workflow_contract_on_real_envelopes(self):
+        import uuid
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Demo.S01E01.en.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nSunny.\n")
+            service = ProjectService(root/"workspace")
+
+            def call(operation, **args):
+                validator("OperationRequest").validate(dict(operation=operation, arguments=args))
+                result = _dispatch(service, operation, args, root)
+                validator("Success" if result["ok"] else "Failure").validate(result)
+                if "request_id" in args:
+                    self.assertEqual(result["request_id"], args["request_id"])
+                return result
+
+            source = dict(kind="season", folder=tmp, title="Weather", season=1)
+            self.assertTrue(call("collection.plan", **source)["data"]["ready"])
+            state = call("workflow.start", source=source, parts=1, request_id=str(uuid.uuid4()))["data"]
+            packet = call("workflow.packet", part=1)["data"]
+            self.assertEqual(packet["ticket"], state["ticket"])
+            self.assertTrue(call("workflow.analyze", ticket=state["ticket"], part=1,
+                                 scenes=[dict(start=1, value="Sunshine.")])["ok"])
+            batch = call("workflow.resume", ticket=state["ticket"], story="A sunny day.")["data"]["batch_id"]
+            self.assertFalse(call("workflow.draft", request_id=str(uuid.uuid4()), batch_id=batch,
+                                  part=1, answer="2 Nap.")["ok"])
+            self.assertTrue(call("workflow.draft", batch_id=batch, part=1, answer="1 Napsütés.")["ok"])
+            self.assertTrue(call("workflow.resume", batch_id=batch, reviewed=True)["data"]["zip_ready"])
+            self.assertTrue(call("workflow.verify", folder=tmp)["data"]["verified"])
+            self.assertTrue(call("delivery.status", project_ids=state["project_ids"])["data"]["zip_ready"])
+            self.assertEqual(call("review.report", project_id=state["current_project_id"])["data"]["summary"]["blocking"], 0)
 
     def test_closed_library_actions(self):
         project = "prj_" + "a" * 32

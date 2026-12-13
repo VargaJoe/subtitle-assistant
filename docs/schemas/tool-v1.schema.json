@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:subtitle-assistant:tool:v1",
-  "title": "Subtitle Assistant API 1.3 / storage schema 4 contracts",
+  "title": "Subtitle Assistant API 1.4 / storage schema 5 contracts",
   "description": "Model-free CLI and loopback HTTP contracts for projects, libraries, translation and context. The root validates response envelopes. Use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
   "oneOf": [
     {
@@ -243,7 +243,7 @@
           "const": true
         },
         "api_version": {
-          "const": "1.3"
+          "const": "1.4"
         },
         "request_id": {
           "anyOf": [
@@ -282,7 +282,7 @@
           "const": false
         },
         "api_version": {
-          "const": "1.3"
+          "const": "1.4"
         },
         "request_id": {
           "anyOf": [
@@ -715,13 +715,14 @@
           "enum": [
             1,
             2,
-            3
+            3,
+            4
           ],
           "default": 1
         }
       },
       "additionalProperties": false,
-      "description": "Explicit migration from schema 1, 2 or 3 to schema 4 with a verified exclusive backup. Check doctor before and after."
+      "description": "Explicit migration from schema 1, 2, 3 or 4 to schema 5 with a verified exclusive backup."
     },
     "BatchPrepareArguments": {
       "type": "object",
@@ -1553,7 +1554,23 @@
         "context.edit",
         "proposal.decide",
         "library.get",
-        "library.edit"
+        "library.edit",
+        "collection.plan",
+        "delivery.status",
+        "review.search",
+        "review.impact",
+        "review.report",
+        "workflow.status",
+        "workflow.packet",
+        "workflow.check",
+        "collection.apply",
+        "delivery.publish",
+        "review.edit",
+        "workflow.start",
+        "workflow.resume",
+        "workflow.draft",
+        "workflow.analyze",
+        "workflow.verify"
       ]
     },
     "OperationRequest": {
@@ -2006,6 +2023,262 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "collection.plan"
+            },
+            "arguments": {
+              "$ref": "#/$defs/CollectionPlanArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "delivery.status"
+            },
+            "arguments": {
+              "$ref": "#/$defs/DeliveryStatusArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "review.search"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ReviewSearchArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "review.impact"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ReviewImpactArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "review.report"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ReviewReportArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.status"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowStatusArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.packet"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowPacketArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.check"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowCheckArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "collection.apply"
+            },
+            "arguments": {
+              "$ref": "#/$defs/CollectionApplyArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "delivery.publish"
+            },
+            "arguments": {
+              "$ref": "#/$defs/DeliveryPublishArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "review.edit"
+            },
+            "arguments": {
+              "$ref": "#/$defs/ReviewEditArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.start"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowStartArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.resume"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowResumeArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "workflow.draft"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowDraftArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "workflow.analyze"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowAnalyzeArguments"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "operation": {
+              "const": "workflow.verify"
+            },
+            "arguments": {
+              "$ref": "#/$defs/WorkflowVerifyArguments"
+            }
+          }
         }
       ]
     },
@@ -2022,10 +2295,10 @@
       ],
       "properties": {
         "api_version": {
-          "const": "1.3"
+          "const": "1.4"
         },
         "schema_version": {
-          "const": 4
+          "const": 5
         },
         "workspace": {
           "type": "string"
@@ -2088,6 +2361,18 @@
             },
             "translation_queue": {
               "const": true
+            },
+            "season_workflow": {
+              "const": true
+            },
+            "delivery": {
+              "const": true
+            },
+            "quality_review": {
+              "const": true
+            },
+            "workspace_recovery": {
+              "const": true
             }
           },
           "additionalProperties": false
@@ -2107,7 +2392,7 @@
           "const": "subtitle-assistant"
         },
         "api_version": {
-          "const": "1.3"
+          "const": "1.4"
         },
         "instance_id": {
           "type": "string",
@@ -2148,6 +2433,9 @@
         },
         "max_request_bytes": {
           "const": 1048576
+        },
+        "max_bulk_bytes": {
+          "const": 16777216
         }
       },
       "additionalProperties": false,
@@ -2198,6 +2486,12 @@
           "type": "boolean"
         },
         "inherited_from": {
+          "type": "object"
+        },
+        "citation": {
+          "type": "object"
+        },
+        "effective_from": {
           "type": "object"
         }
       }
@@ -2390,7 +2684,9 @@
             "address",
             "scene",
             "speaker",
-            "question"
+            "question",
+            "rank",
+            "phrase"
           ]
         },
         "key": {
@@ -2514,7 +2810,10 @@
                     "end"
                   ]
                 }
-              ]
+              ],
+              "properties": {
+                "shared_from": false
+              }
             }
           }
         },
@@ -3146,6 +3445,1397 @@
           "node_id"
         ]
       }
+    },
+    "Upload": {
+      "type": "object",
+      "required": [
+        "name",
+        "content_base64"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "content_base64": {
+          "type": "string",
+          "contentEncoding": "base64"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ImportOverride": {
+      "type": "object",
+      "required": [
+        "index"
+      ],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "action": {
+          "enum": [
+            "skip",
+            "reuse",
+            "import",
+            "variant"
+          ]
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "node_id": {
+          "$ref": "#/$defs/LibraryParentId"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "episode": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "variant": {
+          "type": "string"
+        },
+        "sdh": {
+          "type": "boolean"
+        },
+        "encoding": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "target_language": {
+          "$ref": "#/$defs/Language"
+        }
+      },
+      "additionalProperties": false
+    },
+    "CollectionPlanArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Upload"
+          },
+          "minItems": 1
+        },
+        "kind": {
+          "enum": [
+            "season",
+            "collection",
+            "film",
+            "single"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "target_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "encoding": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "destination_node_id": {
+          "$ref": "#/$defs/LibraryParentId"
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImportOverride"
+          },
+          "minItems": 0
+        },
+        "queue": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "required": [
+            "paths"
+          ]
+        },
+        {
+          "required": [
+            "files"
+          ]
+        }
+      ]
+    },
+    "CollectionApplyArguments": {
+      "type": "object",
+      "required": [
+        "plan_id"
+      ],
+      "properties": {
+        "folder": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Upload"
+          },
+          "minItems": 1
+        },
+        "kind": {
+          "enum": [
+            "season",
+            "collection",
+            "film",
+            "single"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "season": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "target_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "encoding": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expected_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "destination_node_id": {
+          "$ref": "#/$defs/LibraryParentId"
+        },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImportOverride"
+          },
+          "minItems": 0
+        },
+        "queue": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "plan_id": {
+          "$ref": "#/$defs/SourceHash"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "required": [
+            "paths"
+          ]
+        },
+        {
+          "required": [
+            "files"
+          ]
+        }
+      ]
+    },
+    "DeliveryStatusArguments": {
+      "type": "object",
+      "required": [
+        "project_ids"
+      ],
+      "properties": {
+        "project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectId"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "progress_only": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "DeliveryPublishArguments": {
+      "type": "object",
+      "required": [
+        "project_ids",
+        "snapshot"
+      ],
+      "properties": {
+        "project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectId"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "kind": {
+          "enum": [
+            "zip",
+            "file"
+          ]
+        },
+        "snapshot": {
+          "$ref": "#/$defs/SourceHash"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "SharedDecision": {
+      "type": "object",
+      "required": [
+        "record"
+      ],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/LibraryNodeKind"
+        },
+        "record": {
+          "$ref": "#/$defs/LibraryContextRecord"
+        },
+        "source_language": {
+          "$ref": "#/$defs/Language"
+        },
+        "target_language": {
+          "$ref": "#/$defs/Language"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowStartArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "project_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProjectId"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "source": {
+          "$ref": "#/$defs/CollectionPlanArguments"
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedDecision"
+          },
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "parts": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        }
+      },
+      "additionalProperties": false,
+      "not": {
+        "required": [
+          "source",
+          "project_ids"
+        ]
+      }
+    },
+    "WorkflowStatusArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "history": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowPacketArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "batch_id": {
+          "$ref": "#/$defs/BatchId"
+        },
+        "changed_only": {
+          "type": "boolean"
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^prj_[a-f0-9]{32}:[1-9][0-9]*$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowCheckArguments": {
+      "type": "object",
+      "required": [
+        "batch_id",
+        "part",
+        "answer"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "batch_id": {
+          "$ref": "#/$defs/BatchId"
+        },
+        "changed_only": {
+          "type": "boolean"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "answer": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowDraftArguments": {
+      "type": "object",
+      "required": [
+        "batch_id",
+        "part",
+        "answer"
+      ],
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "batch_id": {
+          "$ref": "#/$defs/BatchId"
+        },
+        "changed_only": {
+          "type": "boolean"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "reviewed": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowScene": {
+      "type": "object",
+      "required": [
+        "start",
+        "value"
+      ],
+      "properties": {
+        "start": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1
+        },
+        "speaker": {
+          "type": "string",
+          "minLength": 1
+        },
+        "addressee": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "WorkflowResumeArguments": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run_[a-f0-9]{32}$"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "retries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "workarounds": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "ticket",
+            "story"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run_[a-f0-9]{32}$"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "retries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "workarounds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "ticket": {
+              "type": "string",
+              "pattern": "^prj_[a-f0-9]{32}:[1-9][0-9]*$"
+            },
+            "story": {
+              "type": "string",
+              "minLength": 1
+            },
+            "scenes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/WorkflowScene"
+              },
+              "minItems": 1,
+              "maxItems": 99
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "batch_id",
+            "reviewed"
+          ],
+          "properties": {
+            "run_id": {
+              "type": "string",
+              "pattern": "^run_[a-f0-9]{32}$"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "retries": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "workarounds": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "batch_id": {
+              "$ref": "#/$defs/BatchId"
+            },
+            "answers": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            },
+            "reviewed": {
+              "const": true
+            },
+            "changed_only": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ReviewSearchArguments": {
+      "type": "object",
+      "required": [
+        "query"
+      ],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 50
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "node_id": {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "query": {
+          "type": "string",
+          "minLength": 1
+        },
+        "field": {
+          "enum": [
+            "both",
+            "target",
+            "source"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "project_id"
+          ]
+        },
+        {
+          "required": [
+            "node_id"
+          ]
+        }
+      ]
+    },
+    "Thresholds": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "cps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "high_cps": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "line_length": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lines": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReviewReportArguments": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 50
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "node_id": {
+          "$ref": "#/$defs/LibraryNodeId"
+        },
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "severity": {
+          "enum": [
+            "advisory",
+            "blocking",
+            "video"
+          ]
+        },
+        "thresholds": {
+          "$ref": "#/$defs/Thresholds"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry_id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "summary_only": {
+          "type": "boolean"
+        },
+        "include_resolved": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "project_id"
+          ]
+        },
+        {
+          "required": [
+            "node_id"
+          ]
+        }
+      ]
+    },
+    "Correction": {
+      "type": "object",
+      "required": [
+        "correction_id",
+        "entry_id",
+        "before",
+        "after",
+        "reason"
+      ],
+      "properties": {
+        "correction_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "entry_id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "before": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "review_state": {
+          "enum": [
+            "unchecked",
+            "agent_reviewed"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Promotion": {
+      "type": "object",
+      "required": [
+        "kind",
+        "key",
+        "value"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "kind": {
+          "enum": [
+            "name",
+            "nickname",
+            "term",
+            "identity",
+            "story",
+            "genre",
+            "tone",
+            "character",
+            "relationship",
+            "address",
+            "scene",
+            "speaker",
+            "question",
+            "rank",
+            "phrase"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "pattern": "\\S"
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "forms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160,
+            "pattern": "\\S"
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "speaker": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        },
+        "addressee": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "\\S"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ReviewImpactArguments": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "change"
+          ],
+          "properties": {
+            "action": {
+              "const": "context"
+            },
+            "change": {
+              "$ref": "#/$defs/ContextEditArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "change"
+          ],
+          "properties": {
+            "action": {
+              "const": "library"
+            },
+            "change": {
+              "$ref": "#/$defs/LibraryEditArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "corrections"
+          ],
+          "properties": {
+            "action": {
+              "const": "corrections"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "corrections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Correction"
+              },
+              "minItems": 1,
+              "maxItems": 500
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "entry_id",
+            "node_id",
+            "expected_revision",
+            "record"
+          ],
+          "properties": {
+            "action": {
+              "const": "promote"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entry_id": {
+              "$ref": "#/$defs/EntryId"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            },
+            "expected_revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "record": {
+              "$ref": "#/$defs/Promotion"
+            },
+            "effective_from": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "form",
+            "finding_id"
+          ],
+          "properties": {
+            "action": {
+              "const": "add_form"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "type": "string",
+              "minLength": 1
+            },
+            "finding_id": {
+              "$ref": "#/$defs/SourceHash"
+            },
+            "thresholds": {
+              "$ref": "#/$defs/Thresholds"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "ReviewEditArguments": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "change",
+            "preview_token"
+          ],
+          "properties": {
+            "action": {
+              "const": "context"
+            },
+            "change": {
+              "$ref": "#/$defs/ContextEditArguments"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "preview_token": {
+              "$ref": "#/$defs/SourceHash"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "change",
+            "preview_token"
+          ],
+          "properties": {
+            "action": {
+              "const": "library"
+            },
+            "change": {
+              "$ref": "#/$defs/LibraryEditArguments"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "preview_token": {
+              "$ref": "#/$defs/SourceHash"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "corrections",
+            "preview_token"
+          ],
+          "properties": {
+            "action": {
+              "const": "corrections"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "corrections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Correction"
+              },
+              "minItems": 1,
+              "maxItems": 500
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "preview_token": {
+              "$ref": "#/$defs/SourceHash"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "entry_id",
+            "node_id",
+            "expected_revision",
+            "record",
+            "preview_token"
+          ],
+          "properties": {
+            "action": {
+              "const": "promote"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entry_id": {
+              "$ref": "#/$defs/EntryId"
+            },
+            "node_id": {
+              "$ref": "#/$defs/LibraryNodeId"
+            },
+            "expected_revision": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "record": {
+              "$ref": "#/$defs/Promotion"
+            },
+            "effective_from": {
+              "type": "boolean"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "preview_token": {
+              "$ref": "#/$defs/SourceHash"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "form",
+            "finding_id",
+            "preview_token"
+          ],
+          "properties": {
+            "action": {
+              "const": "add_form"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "form": {
+              "type": "string",
+              "minLength": 1
+            },
+            "finding_id": {
+              "$ref": "#/$defs/SourceHash"
+            },
+            "thresholds": {
+              "$ref": "#/$defs/Thresholds"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "preview_token": {
+              "$ref": "#/$defs/SourceHash"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "entry_id",
+            "code",
+            "evidence"
+          ],
+          "properties": {
+            "action": {
+              "const": "note"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "entry_id": {
+              "$ref": "#/$defs/EntryId"
+            },
+            "code": {
+              "enum": [
+                "speaker",
+                "unknown_speaker",
+                "relationship",
+                "misheard",
+                "scene_claim",
+                "other"
+              ]
+            },
+            "evidence": {
+              "type": "string",
+              "minLength": 1
+            },
+            "severity": {
+              "enum": [
+                "advisory",
+                "video"
+              ]
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "action",
+            "actor",
+            "project_id",
+            "expected_project_revision",
+            "reason",
+            "finding_id",
+            "decision"
+          ],
+          "properties": {
+            "action": {
+              "const": "decide"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "finding_id": {
+              "$ref": "#/$defs/SourceHash"
+            },
+            "decision": {
+              "enum": [
+                "accept_once"
+              ]
+            },
+            "thresholds": {
+              "$ref": "#/$defs/Thresholds"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WorkflowAnalyzeArguments": {
+      "type": "object",
+      "required": [
+        "ticket",
+        "part",
+        "scenes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "ticket": {
+          "type": "string",
+          "pattern": "^prj_[a-f0-9]{32}:[1-9][0-9]*$"
+        },
+        "part": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WorkflowScene"
+          },
+          "minItems": 0,
+          "maxItems": 99
+        }
+      }
+    },
+    "WorkflowVerifyArguments": {
+      "type": "object",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "pattern": "^run_[a-f0-9]{32}$"
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

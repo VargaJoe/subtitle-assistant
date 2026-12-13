@@ -241,7 +241,7 @@ def _private_launch_file(root, payload):
 def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browser=False):
     """Attach or start a detached local API, then privately open a launch ticket."""
     from .http_api import (_check_previous, _loopback_host, _read_registration,
-                           _request, _workspace_lock)
+                           _request, _workspace_lock, probe_api)
     host = _loopback_host(host)
     if type(port) is not int or not 0 <= port <= 65535:
         raise ProjectError("invalid_port", "port must be an integer between 0 and 65535")
@@ -311,6 +311,7 @@ def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browse
                 child.terminate()
                 raise ProjectError("gui_start_timeout", "Local API did not become ready within ten seconds")
             started = True
+        probe_api(root, expected_instance=registration["instance_id"])
         result = _request(registration, "/api/v1/ui-launch", {}, timeout=3)
         if not result.get("ok"):
             raise ProjectError("gui_unavailable", "Registered API does not support browser launch", {"code": result.get("error", {}).get("code")})

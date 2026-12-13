@@ -10,9 +10,13 @@ from .common import (API_VERSION, _now, _json, _hash, _request_id, _page, _path,
 from .translation import TranslationOperations, _entries, _final, _stale_reasons
 from .context import ContextOperations
 from .library import LibraryOperations
+from .review import ReviewOperations
+from .workflow import WorkflowOperations
+from .collection import CollectionOperations
+from .operations import NEW_OPERATIONS
 
 
-class ProjectService(LibraryOperations, ContextOperations, TranslationOperations):
+class ProjectService(WorkflowOperations, ReviewOperations, CollectionOperations, LibraryOperations, ContextOperations, TranslationOperations):
     def __init__(self, workspace):
         self.store = WorkspaceStore(workspace)
 
@@ -28,11 +32,13 @@ class ProjectService(LibraryOperations, ContextOperations, TranslationOperations
                            "batch.get", "batch.submit", "entry.edit", "entry.history", "job.activity",
                            "entry.restore", "job.status", "job.control", "issue.list",
                            "context.get", "context.edit", "context.analyze", "context.history", "proposal.decide",
-                           "library.get", "library.edit"],
+                           "library.get", "library.edit", *NEW_OPERATIONS],
             "export_variants": ["source", "original", "target", "draft"],
             "features": {"http_api": True, "translation": "external_agent", "editing": True,
                          "oauth": False, "gui": True, "story_context": True, "proposals": True,
-                         "project_library": True, "translation_queue": True},
+                         "project_library": True, "translation_queue": True,
+                         "season_workflow": True, "delivery": True, "quality_review": True,
+                         "workspace_recovery": True},
         }
 
     def doctor(self):
@@ -76,31 +82,37 @@ class ProjectService(LibraryOperations, ContextOperations, TranslationOperations
             previous = _receipt(connection, request_id, "project.import", payload_hash)
             if previous:
                 return {**json.loads(previous["result_json"]), "request_id": request_id, "replayed": True}
-            project_id = "prj_" + uuid.uuid4().hex
-            connection.execute(
-                "INSERT INTO projects VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (project_id, name if name is not None else path.stem, source_language,
-                 target_language, str(path), parsed.sha256, parsed.encoding, parsed.newline,
-                 parsed.raw, _now()),
-            )
-            connection.executemany(
-                "INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)",
-                [(f"{project_id}:entry:{entry.ordinal:06d}", project_id, entry.ordinal,
-                  entry.source_index, entry.source_line, entry.text, entry.start_ms,
-                  entry.end_ms, entry.text, entry.start_ms, entry.end_ms)
-                 for entry in parsed.entries],
-            )
-            connection.executemany("INSERT INTO diagnostics VALUES (?, ?, ?, ?, ?, ?)", [
-                (project_id, d.code, d.severity, d.block, d.line, d.message) for d in parsed.diagnostics
-            ])
-            connection.execute("""INSERT INTO placements(project_id, position)
-                                  SELECT ?, COALESCE(MAX(position), 0)+1 FROM placements WHERE node_id IS NULL""",
-                               (project_id,))
+            project_id = self._insert_project(connection, parsed, path, name, source_language, target_language)
             result = {"project": _project(connection, project_id), "inspection": parsed.report(),
                       "warnings": [d.to_dict() for d in parsed.diagnostics[:100]]}
             connection.execute("INSERT INTO requests VALUES (?, ?, ?, 'completed', ?, ?)",
                                (request_id, "project.import", payload_hash, _json(result), _now()))
         return {**result, "request_id": request_id, "replayed": False}
+
+    @staticmethod
+    def _insert_project(connection, parsed, path, name, source_language, target_language):
+        """Insert parsed, validated content in the caller's transaction."""
+        project_id = "prj_" + uuid.uuid4().hex
+        connection.execute(
+            "INSERT INTO projects VALUES (?, ?, 1, 0, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (project_id, name if name is not None else path.stem, source_language,
+             target_language, str(path), parsed.sha256, parsed.encoding, parsed.newline,
+             parsed.raw, _now()),
+        )
+        connection.executemany(
+            "INSERT INTO entries VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)",
+            [(f"{project_id}:entry:{entry.ordinal:06d}", project_id, entry.ordinal,
+              entry.source_index, entry.source_line, entry.text, entry.start_ms,
+              entry.end_ms, entry.text, entry.start_ms, entry.end_ms)
+             for entry in parsed.entries],
+        )
+        connection.executemany("INSERT INTO diagnostics VALUES (?, ?, ?, ?, ?, ?)", [
+            (project_id, d.code, d.severity, d.block, d.line, d.message) for d in parsed.diagnostics
+        ])
+        connection.execute("""INSERT INTO placements(project_id, position)
+                              SELECT ?, COALESCE(MAX(position), 0)+1 FROM placements WHERE node_id IS NULL""",
+                           (project_id,))
+        return project_id
 
     def status(self, project_id):
         with self.store.connect() as connection:

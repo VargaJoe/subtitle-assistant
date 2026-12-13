@@ -205,6 +205,8 @@ class ContextTest(unittest.TestCase):
         s.edit_entry(edit)
         batch = self.prepare()
         with closing(sqlite3.connect(s.store.database)) as con, con:
+            from _schema_fixture import remove_m4
+            remove_m4(con)
             con.execute("DROP VIEW hidden_projects")
             for table in ("placements", "library_nodes", "library", "proposals", "context_changes", "context_impacts"):
                 con.execute(f"DROP TABLE {table}")
@@ -270,6 +272,8 @@ class ContextTest(unittest.TestCase):
     def test_non_destructive_v2_backup_conflict_and_atomic_context_errors(self):
         s = self.service
         with closing(sqlite3.connect(s.store.database)) as con, con:
+            from _schema_fixture import remove_m4
+            remove_m4(con)
             con.execute("DROP VIEW hidden_projects")
             for table in ("placements", "library_nodes", "library", "proposals", "context_changes", "context_impacts"):
                 con.execute(f"DROP TABLE {table}")
