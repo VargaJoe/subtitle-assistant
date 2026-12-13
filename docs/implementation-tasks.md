@@ -1,8 +1,8 @@
 # Implementation Tasks
 
-## Current delivery — 2026-12-13
+## Completed M4 delivery — 2026-12-13
 
-**M4 — Deliver a complete season or film collection from selection to verified download.** Track all 28 tasks in the [M4 implementation checklist and acceptance plan](season-workflow-tasks.hu.md). The work has one acceptance run across the CLI, local API and GUI. The existing single-subtitle workflow must keep working.
+**M4 — Deliver a complete season or film collection from selection to verified download.** Track all 28 tasks in the [M4 implementation checklist and acceptance plan](season-workflow-tasks.hu.md). The [acceptance report](m4-acceptance.hu.md) covers the CLI, local API, GUI and existing single-subtitle workflow.
 
 | Tasks | Scope |
 |---|---|
@@ -14,7 +14,7 @@
 | M4-21–25 | Current exports, verified ZIP, downloads and reporting |
 | M4-26–28 | Contracts, regression tests and full acceptance |
 
-The local project library already supports grouping, inherited rules and sequential work. The first 20-episode pilot finished with helper scripts for orchestration, quality checks and packaging. It establishes a baseline. Completion still requires a repeat run with the shipped tools, fault recovery and supervised editing.
+The local project library already supports grouping, inherited rules and sequential work. The first 20-episode pilot finished with helper scripts for orchestration, quality checks and packaging. It establishes a baseline. The new run verified 20 files and 18,788 distinct timed entries using the shipped tools. Fault recovery and supervised film cuts passed separate tests. Video review remains open.
 
 ## Milestone history — 2026-11-16
 
@@ -28,7 +28,7 @@ Detailed scope, dependencies and acceptance criteria: [Tool-first development pl
 - [ ] M7a — Early GUI: source/target editor, timing corrections and live agent supervision
 - [ ] M3 — Story, scene and character context; consistency
 - [ ] M7b — Context and review GUI, including manual-edit protection
-- [ ] M4 — [Full-season and collection workflow](season-workflow-tasks.hu.md), including the supervised episode pilot and interruption recovery
+- [x] M4 — [Full-season and collection workflow](season-workflow-tasks.hu.md), including supervised editing, interruption recovery and [verified delivery](m4-acceptance.hu.md)
 - [ ] After M4/GUI acceptance — choose the next priority among OAuth, frame context and STT
 - [ ] M5 — Separate Codex and SuperGrok OAuth feasibility probes (deferred)
 - [ ] M6 — Standalone OAuth translation providers and connection UI (after the relevant M5 probe)

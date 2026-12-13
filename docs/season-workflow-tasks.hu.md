@@ -1,16 +1,16 @@
 # M4 – Egy évad vagy filmgyűjtemény a felvételtől a letöltésig
 
-**Közös fejlesztési terv · 2026-12-13 · megvalósítás és átvétel**
+**28/28 feladat teljesült · 2026-12-13 · [Átvételi jegyzőkönyv](m4-acceptance.hu.md)**
 
 A felhasználó egyszer kijelöli a mappát vagy a fájlokat, megadja a célhelyet és a nyelvpárt, majd elindítja a munkát. Már felvett évadot, évadokra nem bontott sorozatot vagy filmgyűjteményt is választhat. A külső agent sorban feldolgozza a feliratokat. A végén egyetlen ZIP tölthető le. Hibamentes futáskor közben senkinek sem kell újabb epizódot indítania, fájlokat másolnia, nyugtákat egyeztetnie vagy szöveget jóváhagynia. A felügyelet és a kézi javítás végig elérhető.
 
 Az [M4 mérföldkő](tool-first-development-plan.md) mind a 28 feladatát ebben a listában követjük. Az alábbi hét terület közös átvétellel zárul. A függőségek és a hibapróbák a dokumentum végén találhatók.
 
-A kész műveleteket az [1.4-es szerződés](tool-v1-contract.md) és az [agentes útmutató](workflow-m4.md) írja le. Az 1–3. és 7–10. feladat tesztjei a test_http_api.py és test_workflow.py fájlban vannak. A felvételt és az átadást a test_collection.py, a keresést, döntéseket és javításokat a test_review.py, a közös böngészős utat a season_smoke.py ellenőrzi. Az ellenőrzőlista fejlesztési státuszt jelöl. Az önálló és a felügyelt átvétel eredménye külön szerepel.
+A kész műveleteket az [1.4-es szerződés](tool-v1-contract.md) és az [agentes útmutató](workflow-m4.md) írja le. Az 1–3. és 7–10. feladat tesztjei a test_http_api.py és test_workflow.py fájlban vannak. A felvételt és az átadást a test_collection.py, a keresést, döntéseket és javításokat a test_review.py, a közös böngészős utat a season_smoke.py ellenőrzi. Az ellenőrzőlista fejlesztési státuszt jelöl. Az önálló évadpróba és a felügyelt filmgyűjtemény eredményét az [átvételi jegyzőkönyv](m4-acceptance.hu.md) tartalmazza.
 
-## Mit igazolt a próba?
+## Mit igazolt az M4 előtti próba?
 
-Az első, M4 előtti próba alapja a `08449411` változat, az [1.3-as szerződés](tool-v1-contract.md) és a [projektkönyvtár](project-library.hu.md). A 4-es séma már kezeli a filmeket, változatokat, évadokat, a helyi kivételeket, az örökölt szabályokat és a fordítási sort. A felület több fájlt is megnyit, majd fájlonként több műveletet végez. A próba az agent útját vizsgálta. Az eredeti feliratok, fordítások és a helyi tesztmunkatér tartalma nem részei a repónak.
+Az első, M4 előtti próba alapja a `08449411` változat, az 1.3-as szerződés és a [projektkönyvtár](project-library.hu.md). A 4-es séma már kezeli a filmeket, változatokat, évadokat, a helyi kivételeket, az örökölt szabályokat és a fordítási sort. A felület több fájlt is megnyit, majd fájlonként több műveletet végez. A próba az agent útját vizsgálta. Az eredeti feliratok, fordítások és a helyi tesztmunkatér tartalma nem részei a repónak.
 
 | Tapasztalat | Kapcsolódó feladat |
 |---|---|
@@ -108,7 +108,7 @@ A [projektvalidálás és export](../subtitle_translator/project/service.py), a 
   - **Elfogadási próba** — a repóból és frissen telepített csomagból is felfedezhető az indítás, folytatás, ellenőrzés és letöltés. A nyugtaazonosító helyét valós siker- és hibaválasszal teszteljük. A régi egyfeliratos kliens továbbra is működik.
 - [x] **M4-27 · Automatizált végponttól végpontig tartó regressziós próbák.** Készítsünk jogtisztán megosztható, saját demóadatot egy 20 részes évadhoz, egy többfilmes gyűjteményhez két vágattal és egy önálló SRT-hez. A modell nélküli próbákban előre megírt tesztválaszokat használjunk a valódi műveleteken át.
   - **Elfogadási próba** — a lent felsorolt hibákat célzottan előidézzük, majd új folyamatból ellenőrizzük a mentett állapotot. Legyen külön HTTP-s és böngészős ZIP-letöltés, azonos fájltartalommal. A teszt nem támaszkodik személyes feliratokra.
-- [ ] **M4-28 · Új, önálló teljes próba és felügyelt változat.** Friss, elkülönített munkatérben ismételjük meg a valós évadot a szállított eszközzel, saját modelljét használó agenttel. Külön próbáljunk ki egy filmsorozatot, több változatot és egy megszakított, kézzel javított munkát.
+- [x] **M4-28 · Új, önálló teljes próba és felügyelt változat.** Friss, elkülönített munkatérben ismételjük meg a valós évadot a szállított eszközzel, saját modelljét használó agenttel. Külön próbáljunk ki egy filmsorozatot, több változatot és egy megszakított, kézzel javított munkát.
   - **Elfogadási próba** — az eredeti évadnál 20/20 aktuális magyar SRT, 18 788 időzített bejegyzés, 0 hiányzó vagy kettős azonosító, 0 nyitott blokkoló hiba, változatlan eredetik és időzítések, egyetlen ellenőrzött ZIP. A sikeres agentpróbához nem kell egyedi segédprogram, közvetlen adatbázis- vagy SRT-módosítás, képernyővezérlés vagy részenkénti emberi beavatkozás. A felügyelt változatban a tulajdonos szerkesztése elsőbbséget élvez.
 
 ## Függőségek és ellenőrzési terv
