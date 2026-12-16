@@ -1,5 +1,7 @@
 # Subtitle Assistant — eszközközpontú fejlesztési terv
 
+2026-12-16. Az [M8 helyi videókontextus](video-context.hu.md) az 1.6-os API-val és az 5-ös munkatérsémával működik. A szintetikus képi és modellpróba elkészült, a valós videós átvétel nyitott.
+
 2026-12-14. Az M4.1 bevezeti a [független lektorálást](workflow-m4.md#independent-proofreading) az 1.5-ös API-val, változatlan 5-ös munkatérben. A [mérési jegyzőkönyv](m41-acceptance.hu.md) azonos kiinduló fordítással mutatja be az új tördelést és a lektori döntések hatását.
 
 2026-12-13. Az M3 és M7b után a [projektkönyvtár](project-library.hu.md) támogatja a meglévő projektek szerkesztését, filmgyűjtemények és évadok kezelését, az élő közös kontextust és a sorrendben végzett agentes fordítást. Az 1.4-es szerződés az 5-ös munkatérsémát használja. Az [M4 útmutató](workflow-m4.md) a beépített teljes folyamatot írja le. Az [M4 mind a 28 feladata](season-workflow-tasks.hu.md) elkészült. Az [átvételi jegyzőkönyv](m4-acceptance.hu.md) tartalmazza a 20 részes valós évad 18 788 bejegyzésének visszaellenőrzését, az 1.3-as kimenettel való összehasonlítást, a felügyelt filmgyűjtemény próbáját és a nyitott videós ellenőrzést.
@@ -273,10 +275,10 @@ Minden mérföldkő használható eredményt és külön ellenőrizhető kilép�
 | Következő bővítés kiválasztása | Döntési pont | M4 és a közös GUI pilotja | OAuth, képkockák és STT aktuális hasznának összevetése |
 | M5 — OAuth megvalósíthatósági próbák | Későbbi, sorrend nyitott | Döntési pont után, ha az OAuth következik | Külön valós Codex- és SuperGrok-modellhívás eredménye |
 | M6 — önálló OAuth-fordítás | Későbbi, sorrend nyitott | M5 adott providerének sikere | Beépített providerek ugyanazzal a csomagszerződéssel, GUI-s kapcsolati nézettel |
-| M8 — képkockás kontextus | Későbbi, sorrend nyitott | Döntési pont, M3/M4, képfogadó agent/provider | Időbélyeghez kötött képi segítség bizonytalan jeleneteknél |
+| M8 — képkockás kontextus | [Szintetikus próba kész](video-context.hu.md), valós átvétel nyitott | Döntési pont, M3/M4, képfogadó agent/provider | Időbélyeghez kötött képi segítség bizonytalan jeleneteknél |
 | M9 — videó/hang → SRT | Későbbi, sorrend nyitott | Döntési pont, M4 és a GUI; M8 nem kötelező | Videóból kézzel is javítható forrásfelirat, majd közös fordítás |
 
-Aktuális fő út: **M0 → M1 → M2 → M7a → M3 → M7b → M4**. A korábbi mérföldkő-azonosítók hivatkozhatóság miatt megmaradnak; M7 két lépésben előrehozott GUI. Joe már a kontextusos teljesepizód-pilot előtt használható szerkesztőt és felügyeletet kap. **M5/M6 nem korai párhuzamos ág.** A fő út után külön döntünk M5/M6, M8 és M9 egymáshoz viszonyított sorrendjéről; az STT vagy a képkockás kontextus akkor az OAuth elé is kerülhet.
+Aktuális fő út: **M0 → M1 → M2 → M7a → M3 → M7b → M4**. A korábbi mérföldkő-azonosítók hivatkozhatóság miatt megmaradnak; M7 két lépésben előrehozott GUI. Joe már a kontextusos teljesepizód-pilot előtt használható szerkesztőt és felügyeletet kap. **M5/M6 nem korai párhuzamos ág.** A fő út után Joe az M8-at választotta. Az M5/M6 és M9 egymáshoz viszonyított sorrendje nyitott.
 
 ### M0 — szerződés, pilotanyag és migrációs határ
 
@@ -423,7 +425,7 @@ Joe 2026-12-12-én a fő kézi próbát visszaigazolta. A cél-, forrás- és id
 - [x] Agent neve/címkéje, dolgozik/vár/szünetet kértek/szünetel/hibás/kész állapot, aktuális csomag vagy részlet, elkészült mennyiség és utolsó visszajelzés ideje.
 - [x] Elavult aktivitás jelzése; szünetkérés, folytatás és további beküldés leállítása a külső agent együttműködő vezérlésével.
 - [x] Inkrementális frissítés: az agent új eredményei jelenjenek meg anélkül, hogy elveszne Joe éppen szerkesztett sora, kijelölése vagy mentetlen módosítása.
-- [ ] Opcionális helyi médiaelőnézet a feliratsorhoz ugrással és rövid részlet visszajátszásával, ha a média rendelkezésre áll. Az időzítés szerkesztése média nélkül is működjön. A kiválasztott lejátszó tényleges formátumtámogatását a pilotban ellenőrizni kell.
+- [x] [M8 szintetikus Chromium-próba](video-context.hu.md). Opcionális helyi médiaelőnézet a feliratsorhoz ugrással és rövid részlet visszajátszásával, ha a média rendelkezésre áll. Az időzítés szerkesztése média nélkül is működjön. A kiválasztott lejátszó tényleges formátumtámogatását a pilotban ellenőrizni kell.
 - [x] Billentyűzetes kezelés, jól olvasható felület, szöveges állapotok, színfüggetlen hibajelzés.
 
 M7a kilépési feltétele: Joe élő agentes munka közben látja a forrást és a fordítást, módosít egy célsort, egy forrássort és egy időzítést; az agent későbbi beküldése nem törli a kézi javítást. A javított forrás/időzítés régi csomagja ütközést vagy újrafeldolgozási jelzést kap. Az új időzítés bekerül az exportba, az eredeti import változatlan. Leálló agentnél a felület jelzi az elavult állapotot, szünetkérésnél a tényleges visszaigazolást. Nincs OAuth-követelmény.
@@ -441,15 +443,15 @@ M7b kilépési feltétele: Joe egy kontextus- vagy névhasználati döntést jav
 
 ### M8 — képkockák a kontextushoz
 
-Későbbi lehetőség. A fő út és a GUI pilotja után az OAuth-hoz és az STT-hez képest újra rangsorolandó; a sorszám nem jelent rögzített végrehajtási sorrendet.
+2026-12-16. Joe az M8-at kérte következőnek. Az API 1.6 és az 5-ös munkatérséma mellett elkészült a [helyi videó és mérés](video-context.hu.md). Szintetikus átvétel történt. A valós videó és a hallható hang ellenőrzése még nyitott.
 
 Feladatok:
 
-- [ ] A GUI médiaelőnézetének referenciaadataira építve videó hozzárendelése a feliratprojekthez és az esetleges időeltolás kezelése a képkockakérésnél is.
-- [ ] Képkockakérés adott időpontra/jelenetre, helyi gyorsítótárral és eredetazonosítóval; ne kelljen teljes videót átadni minden kérdéshez.
-- [ ] A külső agent képfogadó útja, illetve az önálló provider tényleges képbemenete külön legyen ellenőrizve.
-- [ ] Képi megfigyelések kontextusállításként mentése bizonyítékkal; a beszélő/címzett bizonytalanságának megőrzése.
-- [ ] Mérni, mely kijelölt problémákat oldotta meg a kép, és mikor volt félrevezető vagy felesleges.
+- [x] A GUI médiaelőnézetének referenciaadataira építve videó hozzárendelése a feliratprojekthez és az esetleges időeltolás kezelése a képkockakérésnél is.
+- [x] Képkockakérés adott időpontra/jelenetre, helyi gyorsítótárral és eredetazonosítóval; ne kelljen teljes videót átadni minden kérdéshez.
+- [x] A külső agent képfogadó útja, illetve az önálló provider tényleges képbemenete külön legyen ellenőrizve.
+- [x] Képi megfigyelések kontextusállításként mentése bizonyítékkal; a beszélő/címzett bizonytalanságának megőrzése.
+- [x] Mérni, mely kijelölt problémákat oldotta meg a kép, és mikor volt félrevezető vagy felesleges.
 
 Kilépési feltétel: időben egyeztetett képi bizonyíték segít a kijelölt jelenet megértésében, és visszakereshető. A látható arc nem válik automatikusan biztos beszélőazonosítássá. Képes modell hiányában a szöveges munkafolyamat működik tovább. Ehhez még nem kell beszédfelismerés.
 

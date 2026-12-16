@@ -142,11 +142,16 @@ class ContextOperations:
             delta = {}
             for raw in items:
                 record = validate_record(raw, project, ids, records, actor)
+                if "frame" in records.get(record["id"], {}):
+                    raise ProjectError("invalid_context", "Remove this observation and cite a new frame instead")
                 if record["id"] in delta:
                     raise ProjectError("invalid_context", "Duplicate edit")
                 delta[record["id"]] = record
         if any("shared_from" in records.get(key, {}) for key in delta):
             raise ProjectError("shared_context_protected", "Edit this record on its library node or add a local exception")
+        for key, record in records.items():
+            if key not in delta and record.get("frame", {}).get("scene_id") in delta:
+                delta[key] = dict(record, needs_review=True, version=project["context_revision"] + 1)
         updated = {k: v for k, v in {**records, **delta}.items() if v}
         _check_scenes(updated, units, delta)
         affected = changed_coverage(records, updated, delta, units)

@@ -1,4 +1,6 @@
-# Season and film collection workflow · API 1.5 · workspace 5
+# Season and film collection workflow · API 1.6 · workspace 5
+
+For optional cue and scene evidence see [local video context](video-context.md). Check a saved observation before preparing a new batch. Video sampling never confirms a delivery.
 
 The external agent supplies the language work. One run tracks a selection, analysis sections, decisions, drafts, reviewed targets and checked downloads. The editor can supervise the same run. Opening a workspace starts no translator.
 

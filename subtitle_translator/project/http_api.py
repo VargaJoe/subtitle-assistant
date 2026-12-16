@@ -178,6 +178,11 @@ def _dispatch(service, operation, arguments, allowed_root, browser=False):
             raise ProjectError("invalid_request", "encoding must be a string or null")
         if browser and operation in ("project.import", "project.inspect", "project.export"):
             raise ProjectError("path_outside_allowed_root", "Use browser uploads and downloads")
+        if operation == "video.link" and "path" in arguments:
+            path = arguments["path"]
+            if not isinstance(path, str) or path.startswith(("//", "\\\\")):
+                raise ProjectError("invalid_path", "Choose a local video")
+            arguments["path"] = _contained_path(path, allowed_root)
         if operation in BULK or operation == "workflow.verify":
             source = arguments
             if operation == "workflow.start":
@@ -437,6 +442,7 @@ def _handler(service, token, allowed_root, instance_id):
     assets = {"/ui/": ("index.html", "text/html; charset=utf-8"),
               "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"),
               "/ui/season.mjs": ("season.mjs", "text/javascript; charset=utf-8"),
+              "/ui/video.mjs": ("video.mjs", "text/javascript; charset=utf-8"),
               "/ui/library.mjs": ("library.mjs", "text/javascript; charset=utf-8"),
               "/ui/state.mjs": ("state.mjs", "text/javascript; charset=utf-8"),
               "/ui/app.css": ("app.css", "text/css; charset=utf-8")}
@@ -532,7 +538,7 @@ def _handler(service, token, allowed_root, instance_id):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
             if filename:
                 fallback = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode("ascii")
                 fallback = "".join(character if character.isalnum() or character in "._ -" else "_" for character in fallback).strip(" .") or "subtitle.srt"

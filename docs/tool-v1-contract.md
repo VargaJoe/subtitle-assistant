@@ -1,6 +1,16 @@
-# Felirateszköz v1.5 — évadok, filmgyűjtemények és független lektorálás
+# Felirateszköz v1.6 — képi bizonyíték és fordítási munkafolyamat
 
-Az API verziója 1.5, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+Az API verziója 1.6, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+
+## Helyi videó
+
+Az [M8 műveletei](video-context.md) a meglévő 5-ös sémával működnek. A
+`video.link` és a `video.observe` nyugtás írás. A `video.status`, a
+`video.frame` és a `video.clip` nem módosítja a projektet. A képkérés a
+helyi gyorsítótárba írhat. A `video.frame --output` kizárólag új JPEG-et
+hoz létre a CLI-n. A `vision probe` és a `vision ask` külön, kifejezett
+helyi CLI-próba. A HTTP API-n át modell nem indítható.
+[Magyar kezelési és adatvédelmi útmutató](video-context.hu.md).
 
 ## Teljes futás
 

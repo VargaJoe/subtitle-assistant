@@ -14,8 +14,19 @@ set "subtitle_exit=1"
 goto finish
 
 :launch
+if /i "%~1"=="--video-demo" goto video_demo
 if /i "%~1"=="--demo" goto demo
 %subtitle_python% -S -m subtitle_translator.tool gui %*
+set "subtitle_exit=%ERRORLEVEL%"
+goto finish
+
+:video_demo
+if not "%~2"=="" (
+    echo Use --video-demo alone. This creates a separate synthetic video project. 1>&2
+    set "subtitle_exit=2"
+    goto finish
+)
+%subtitle_python% -X utf8 -S examples\video_demo.py
 set "subtitle_exit=%ERRORLEVEL%"
 goto finish
 

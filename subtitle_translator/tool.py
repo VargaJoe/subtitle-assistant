@@ -126,6 +126,16 @@ def build_parser():
     restore.add_argument("--input", required=True)
     restore.add_argument("--sha256", required=True)
     _common(restore)
+    vision = commands.add_parser("vision", help="Explicit local-only Ollama image tests").add_subparsers(
+        dest="action", required=True)
+    for action in ("probe", "ask"):
+        command = vision.add_parser(action)
+        _common(command)
+        command.add_argument("--model", required=True)
+        if action == "ask":
+            command.add_argument("--project", required=True)
+            command.add_argument("--frame-id", required=True)
+            command.add_argument("--question", required=True)
     groups = {}
     for operation in NEW_OPERATIONS:
         name, action = operation.split(".")
@@ -158,6 +168,8 @@ def build_parser():
                 leaf.add_argument("--reviewed", action="store_true")
         if operation == "review.report":
             leaf.add_argument("--output", help="Export all matching timecoded findings to a new JSON file")
+        if operation == "video.frame":
+            leaf.add_argument("--output", help="Write one JPEG to a new local file instead of returning base64")
         if name != "workflow":
             continue
         if action != "start":
@@ -207,7 +219,7 @@ def build_parser():
     gui = commands.add_parser("gui", help="Launch the local supervised subtitle editor")
     gui.add_argument("--host", default="127.0.0.1")
     gui.add_argument("--port", type=int, default=0)
-    gui.add_argument("--allowed-root")
+    gui.add_argument("--allowed-root", help="Root for local video links and API file access (default: current directory)")
     gui.add_argument("--no-browser", action="store_true")
     _common(gui)
     request = commands.add_parser("request")
@@ -255,6 +267,20 @@ def _run(args):
         return _watch(service, args)
     if operation == "review.report" and args.output:
         return service.export_review(args.request_data, args.output)
+    if operation == "video.frame" and args.output:
+        import base64
+        from .project.common import _atomic_create
+        output = Path(args.output).expanduser().resolve()
+        if output.suffix.lower() not in (".jpg", ".jpeg"):
+            raise ProjectError("invalid_path", "Choose a new .jpg or .jpeg file")
+        result = service.video_frame(args.request_data)
+        _atomic_create(output, base64.b64decode(result.pop("image_base64")))
+        return dict(result, output=str(output))
+    if args.command == "vision":
+        from .project.vision import probe, ask
+        if args.action == "probe":
+            return probe(args.model)
+        return ask(service, args.model, args.project, args.frame_id, args.question)
     if operation in NEW_OPERATIONS:
         return getattr(service, NEW_OPERATIONS[operation])(args.request_data)
     if args.command == "capabilities":
@@ -401,7 +427,8 @@ def main(argv=None):
                 payload = _read_request(args.request)
                 if set(payload) != {"operation", "arguments"}:
                     raise ProjectError("invalid_request", "API call needs operation and arguments")
-                response = api_request(args.workspace, payload["operation"], payload["arguments"])
+                response = api_request(args.workspace, payload["operation"], payload["arguments"],
+                                       timeout=180 if str(payload["operation"]).startswith("video.") else 10)
             print(json.dumps(response, ensure_ascii=True))
             return 0 if response["ok"] else 1
         operation = args.command + "." + getattr(args, "action", "")

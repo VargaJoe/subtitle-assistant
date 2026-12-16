@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install local video decoder for synthetic integration tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Shared core, local HTTP and launcher regressions
         run: python -S -m unittest discover -s tests/tool -q
       - name: Editor state regressions

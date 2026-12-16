@@ -104,13 +104,23 @@ def _decode(text):
     return pieces
 
 
+def frame_line(record, scope):
+    frame = record["frame"]
+    state = "STALE - recheck" if record.get("needs_review") else "observation"
+    return (f"# {state} {frame['frame_id']} at {frame['pts_ms']}ms{scope} "
+            f"(speaker/addressee unknown) = {_encode(record['value'])}")
+
+
 def compact(packet, brief=False):
     lines = [f"{packet['ticket']} {packet['phase']} {packet.get('batch_id') or '-'} "
              f"{packet['part']}/{packet['parts']} {packet['name']}"]
     for r in packet["records"]:
         scope = f" {r.get('start', 1)}-{r.get('end', '')}" if "start" in r or "end" in r else ""
         who = " ".join(r[k] for k in ("speaker", "addressee") if r.get(k) and r[k] != "unknown")
-        lines.append(f"# {r['kind']}{scope} {who} {r['key']} = {r['value']}")
+        if "frame" in r:
+            lines.append(frame_line(r, scope))
+        else:
+            lines.append(f"# {r['kind']}{scope} {who} {r['key']} = {r['value']}")
     if not brief:
         for group in ("before", "units", "after"):
             for u in packet[group]:

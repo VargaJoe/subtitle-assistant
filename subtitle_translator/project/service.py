@@ -15,9 +15,10 @@ from .workflow import WorkflowOperations
 from .collection import CollectionOperations
 from .operations import NEW_OPERATIONS
 from .proofread import ProofreadOperations
+from .video import VideoOperations
 
 
-class ProjectService(ProofreadOperations, WorkflowOperations, ReviewOperations, CollectionOperations,
+class ProjectService(VideoOperations, ProofreadOperations, WorkflowOperations, ReviewOperations, CollectionOperations,
                      LibraryOperations, ContextOperations, TranslationOperations):
     def __init__(self, workspace):
         self.store = WorkspaceStore(workspace)
@@ -40,7 +41,8 @@ class ProjectService(ProofreadOperations, WorkflowOperations, ReviewOperations, 
                          "oauth": False, "gui": True, "story_context": True, "proposals": True,
                          "project_library": True, "translation_queue": True,
                          "season_workflow": True, "delivery": True, "quality_review": True,
-                         "workspace_recovery": True, "independent_proofreading": True},
+                         "workspace_recovery": True, "independent_proofreading": True,
+                         "video_context": True},
         }
 
     def doctor(self):
