@@ -43,6 +43,57 @@ names and formatting against the available context. If uncertain, submit
 it cannot prove semantic timing or identify speakers from text alone. Do not
 invent plot or character facts.
 
+## Film collections, seasons and ordered work
+
+Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.5 and schema 5.
+For a full selection use collection plan, workflow start, workflow status and
+workflow packet. Analyze the source, save shared decisions once and record the
+story and cited scenes. Read each translation packet with its stored context.
+Use workflow check and workflow draft for keyed UTF-8 parts. Only after agent
+review, submit through workflow resume --reviewed with the current batch ID.
+Inspect review report and use review impact before corrections. Follow the
+returned phase until workflow verify confirms the ZIP, originals and timings.
+Use request reconcile after an uncertain response. Never use a new UUID to
+retry an unknown write. Read the UI's selected queue with library get --json. A project ID still identifies
+one subtitle variant. Resolve film/episode membership through its `node_id` and
+the node's ancestors. Never group files solely on a title or a filename guess.
+The [library guide](../../docs/project-library.hu.md) describes the GUI and
+`library edit --request` commands, including migration and restore.
+
+When asked to process a queue, read `queue.current_project_id` and its
+`job.status` before preparing or submitting. Work on that ID only while the
+queue is running. Retrieve any prepared batch instead of creating a second one.
+After each submission, re-read the queue. A fully reviewed project may already
+have advanced it. Validate each subtitle and export it separately to a fresh
+path as requested. Stop on pause, failure, cancellation, blocked review or a
+changed selection. Report the exact hold and preserve the batch for resumption.
+The GUI starts no external agent. Do not start, replace or resume a queue
+without user intent.
+
+Shared decisions are read-only in a subtitle. Resolve them via the unit's
+`context_ids` and the records' `shared_from` provenance. Keep local exceptions
+local. Promote only explicitly approved decisions to the correct library node
+and language pair, excluding local cue references. A series glossary copy is
+independent of this live inheritance.
+
+## Independent proofreading
+
+When proofreading is requested, set `proofread: true` in the workflow start
+request or enable it with `proofread start --run-id ID --json` on the active
+selection. Preserve an earlier delivery by using workspace backup and restore
+to a fresh workspace for comparisons. Use a genuinely different agent from
+the translator. Labels are attribution only. Never mark your own translation
+as independently reviewed using a different label.
+
+Read [the bilingual review protocol](../../docs/workflow-m4.md#independent-proofreading).
+Check every complete unit against source, neighbors, speaker, scene, glossary,
+timing and protected text. Rephrase for 20 visible characters per second and
+two 42-character lines where possible. Retain the meaning, negations, numbers,
+names and sound cues even where a short time window makes this impossible.
+Use proofread packet, check and submit for each part. Only an explicit review
+of all cues justifies --reviewed, even for an empty answer. Reconcile uncertain
+writes. Use proofread status and changes before workflow resume and verify.
+
 ## Context and supervised revisions
 
 1. Read `context get --project <id>`. The filename is a candidate. For analysis,

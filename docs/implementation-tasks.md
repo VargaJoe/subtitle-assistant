@@ -1,6 +1,30 @@
 # Implementation Tasks
 
-## Current Direction — 2026-11-16
+## M4.1 independent proofreading — 2026-12-14
+
+- [x] Add an optional independent review stage with bilingual context, revision-bound packets, resumable sections and protected human decisions.
+- [x] Use the shared formatter to avoid unnecessary third rows and show time-based character budgets.
+- [x] Recognize common Hungarian role labels and bounded inflections without a general prefix match.
+- [x] Verify the review gate, current ZIP, before/after readability and visible change history in the service, CLI and editor.
+- [x] Compare the same 20-episode season against the prior delivery in a separate workspace. See the [M4.1 comparison](m41-acceptance.hu.md).
+
+## Completed M4 delivery — 2026-12-13
+
+**M4 — Deliver a complete season or film collection from selection to verified download.** Track all 28 tasks in the [M4 implementation checklist and acceptance plan](season-workflow-tasks.hu.md). The [acceptance report](m4-acceptance.hu.md) covers the CLI, local API, GUI and existing single-subtitle workflow.
+
+| Tasks | Scope |
+|---|---|
+| M4-01–03 | Connection checks, request reconciliation and durable recovery |
+| M4-04–06 | Import preview, conflicts, film variants and resumable grouping |
+| M4-07–10 | Agent operation, unit boundaries, restart and supervision |
+| M4-11–15 | Bilingual search, shared decisions, impact analysis and reuse |
+| M4-16–20 | Readability, accessibility, uncertainty, review and corrections |
+| M4-21–25 | Current exports, verified ZIP, downloads and reporting |
+| M4-26–28 | Contracts, regression tests and full acceptance |
+
+The local project library already supports grouping, inherited rules and sequential work. The first 20-episode pilot finished with helper scripts for orchestration, quality checks and packaging. It establishes a baseline. The new run verified 20 files and 18,788 distinct timed entries using the shipped tools. Fault recovery and supervised film cuts passed separate tests. Video review remains open.
+
+## Milestone history — 2026-11-16
 
 The current development direction prioritizes an agent-operated subtitle tool, with a shared subtitle/context core, a local API, JSON CLI and skill. An early GUI lets Joe follow agent activity and edit source/target text and timing side by side. Codex/SuperGrok subscription OAuth is deferred until after this supervised workflow. MCP remains optional; it is not a prerequisite.
 
@@ -12,7 +36,7 @@ Detailed scope, dependencies and acceptance criteria: [Tool-first development pl
 - [ ] M7a — Early GUI: source/target editor, timing corrections and live agent supervision
 - [ ] M3 — Story, scene and character context; consistency
 - [ ] M7b — Context and review GUI, including manual-edit protection
-- [ ] M4 — Full-episode agent pilot with GUI supervision and interruption recovery
+- [x] M4 — [Full-season and collection workflow](season-workflow-tasks.hu.md), including supervised editing, interruption recovery and [verified delivery](m4-acceptance.hu.md)
 - [ ] After M4/GUI acceptance — choose the next priority among OAuth, frame context and STT
 - [ ] M5 — Separate Codex and SuperGrok OAuth feasibility probes (deferred)
 - [ ] M6 — Standalone OAuth translation providers and connection UI (after the relevant M5 probe)
@@ -21,7 +45,7 @@ Detailed scope, dependencies and acceptance criteria: [Tool-first development pl
 
 ---
 
-## In-Progress Stories
+## Earlier pilot status
 
 M1/M2 and the M7a GUI preview are implemented on `feature/tool-core-m1`. The complete FBI first draft has 848 target cues; the owner has marked the three flagged source locations reviewed, so its current final export validation passes. Human/video and full supervised-edit acceptance remain open. Incomplete/review-pending translations can also be downloaded after confirmation as a marked draft with a review list, without changing their saved review state. See [GUI preview](gui-preview.md) and [PR validation](pr-validation.md). Persistent story context and OAuth remain unbuilt; the owner retains merge authority.
 

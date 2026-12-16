@@ -16,6 +16,7 @@ from pathlib import Path
 import secrets
 import socket
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,8 @@ import uuid
 from .common import API_VERSION, _request_id
 from .errors import ProjectError
 from .service import ProjectService
+from .operations import NEW_OPERATIONS, WRITES
+from .recovery import remember
 from .gui_host import BrowserFiles, BrowserSessions, MAX_UPLOAD_BYTES, SESSION_TTL
 
 
@@ -32,12 +35,16 @@ APPLICATION = "subtitle-assistant"
 CONNECTION_FILE = "api-connection.json"
 MAX_BODY = 1024 * 1024
 MAX_RESPONSE = 16 * MAX_BODY
+MAX_BULK = 16 * MAX_BODY
+BULK = ("collection.plan", "collection.apply", "workflow.start")
 
 # Both the method and invocation style are fixed here. No client value is ever
 # used as an attribute name. Request-object methods own their field validation.
 OPERATIONS = {
     "capabilities": (ProjectService.capabilities, False),
     "doctor": (ProjectService.doctor, False),
+    "library.get": (ProjectService.get_library, False),
+    "library.edit": (ProjectService.edit_library, True),
     "project.import": (ProjectService.import_project, False),
     "project.inspect": (ProjectService.inspect_source, False),
     "project.status": (ProjectService.status, False),
@@ -64,7 +71,14 @@ OPERATIONS = {
 }
 OPERATIONS["entry.restore"] = (ProjectService.restore_entry, True)
 
-MUTATIONS = {"project.import", "project.export", "batch.prepare", "batch.submit",
+def _invoke(name):
+    def operation(service, arguments):
+        return getattr(service, name)(arguments)
+    return operation
+
+
+OPERATIONS.update({op: (_invoke(name), True) for op, name in NEW_OPERATIONS.items()})
+MUTATIONS = {*WRITES, "project.import", "project.export", "batch.prepare", "batch.submit", "library.edit",
              "entry.edit", "entry.restore", "job.activity", "job.control", "context.edit", "proposal.decide"}
 
 
@@ -91,8 +105,9 @@ def _status(response):
         return 500
     if code.endswith("_not_found"):
         return 404
-    if ("conflict" in code or "stale" in code or "protected" in code
-            or code in ("job_paused", "job_cancelled", "output_exists", "export_output_changed",
+    if ("conflict" in code or "stale" in code or "protected" in code or code.startswith("queue_")
+            or code in ("proofread_required", "proofread_complete", "part_reviewed", "workflow_active",
+                        "workflow_changed", "job_paused", "job_cancelled", "output_exists", "export_output_changed",
                         "job_not_running", "workspace_migration_required", "migration_backup_exists", "translation_incomplete")):
         return 409
     if code in ("invalid_translation", "timing_anchor_changed", "invalid_mapping", "invalid_translation_formatting",
@@ -143,7 +158,7 @@ def _contained_path(value, allowed_root):
     return str(path)
 
 
-def _dispatch(service, operation, arguments, allowed_root):
+def _dispatch(service, operation, arguments, allowed_root, browser=False):
     request_id = None
     try:
         if not isinstance(operation, str) or operation not in OPERATIONS:
@@ -161,6 +176,24 @@ def _dispatch(service, operation, arguments, allowed_root):
             raise ProjectError("invalid_request", "cursor must be a string or null")
         if "encoding" in arguments and arguments["encoding"] is not None and not isinstance(arguments["encoding"], str):
             raise ProjectError("invalid_request", "encoding must be a string or null")
+        if browser and operation in ("project.import", "project.inspect", "project.export"):
+            raise ProjectError("path_outside_allowed_root", "Use browser uploads and downloads")
+        if operation in BULK or operation == "workflow.verify":
+            source = arguments
+            if operation == "workflow.start":
+                source = arguments.get("source", {})
+                if not isinstance(source, dict):
+                    raise ProjectError("invalid_request", "Expected an import configuration")
+                if "source" in arguments:
+                    arguments["source"] = source = dict(source)
+            if browser and ("folder" in source or "paths" in source):
+                raise ProjectError("path_outside_allowed_root", "Only uploaded files are allowed")
+            if "folder" in source:
+                source["folder"] = _contained_path(source["folder"], allowed_root)
+            if "paths" in source:
+                if not isinstance(source["paths"], list):
+                    raise ProjectError("invalid_request", "Expected a list of paths")
+                source["paths"] = [_contained_path(path, allowed_root) for path in source["paths"]]
         if operation in ("project.import", "project.inspect") and "input_path" in arguments:
             arguments["input_path"] = _contained_path(arguments["input_path"], allowed_root)
         if operation == "project.export" and "output_path" in arguments:
@@ -224,8 +257,8 @@ def _request(registration, path, payload=None, timeout=10, authenticated=True):
     raw = None
     if payload is not None:
         raw = json.dumps(payload, ensure_ascii=True, allow_nan=False).encode("utf-8")
-        if len(raw) > MAX_BODY:
-            raise ProjectError("request_too_large", "API request exceeds the one MiB limit")
+        if len(raw) > (MAX_BULK if isinstance(payload, dict) and payload.get("operation") in BULK else MAX_BODY):
+            raise ProjectError("request_too_large", "API request exceeds the size limit")
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(registration["endpoint"] + path, data=raw, headers=headers)
     try:
@@ -266,11 +299,55 @@ def api_request(workspace, operation, arguments, timeout=10):
         except ProjectError as exc:
             return _failure(exc.code, str(exc), exc.details)
         arguments["request_id"] = request_id
+        try:
+            remember(workspace, operation, arguments)
+        except ProjectError as exc:
+            return _failure(exc.code, str(exc), exc.details, request_id)
+        except OSError:
+            return _failure("io_error", "Cannot save the request", request_id=request_id)
     response = _client_call(workspace, "/api/v1/operations",
                             {"operation": operation, "arguments": arguments}, timeout)
     if response.get("request_id") is None:
         response["request_id"] = request_id
     return response
+
+
+def probe_api(workspace, timeout=3, expected_instance=None):
+    """Distinguish registration, reachability and authenticated workspace identity."""
+    started = time.monotonic()
+    checks = []
+
+    def step(name):
+        checks.append({"phase": name, "elapsed_ms": round((time.monotonic() - started) * 1000)})
+
+    phase = "registration"
+    try:
+        registration = _read_registration(workspace)
+        if expected_instance and registration["instance_id"] != expected_instance:
+            raise ProjectError("api_identity_mismatch", "The registered API instance changed")
+        step(phase)
+        phase = "health"
+        health = _request(registration, "/api/v1/health", timeout=timeout, authenticated=False)
+        data = health.get("data")
+        if (not health["ok"] or not isinstance(data, dict) or data.get("application") != APPLICATION
+                or data.get("instance_id") != registration["instance_id"]):
+            raise ProjectError("api_identity_mismatch", "Health response belongs to a different instance")
+        step(phase)
+        phase = "doctor"
+        result = _request(registration, "/api/v1/operations", {"operation": "doctor", "arguments": {}}, timeout)
+        if not result["ok"]:
+            raise ProjectError(result.get("error", {}).get("code", "api_unavailable"), "Doctor request failed")
+        info = result.get("data")
+        if (not isinstance(info, dict) or not info.get("ready")
+                or info.get("workspace") != str(Path(workspace).expanduser().resolve())):
+            raise ProjectError("api_identity_mismatch", "Doctor did not confirm this workspace")
+        step(phase)
+        return {"state": "ready", "checks": checks, "doctor": info}
+    except (OSError, ProjectError, ValueError, TimeoutError) as exc:
+        step(phase)
+        code = exc.code if isinstance(exc, ProjectError) else "api_unavailable"
+        raise ProjectError(code, "Local API check failed during " + phase,
+                           {"phase": phase, "checks": checks, "cause": type(exc).__name__}) from exc
 
 
 def stop_api(workspace):
@@ -359,6 +436,8 @@ def _handler(service, token, allowed_root, instance_id):
     cookie_name = "subtitle_ui_" + instance_id
     assets = {"/ui/": ("index.html", "text/html; charset=utf-8"),
               "/ui/app.js": ("app.js", "text/javascript; charset=utf-8"),
+              "/ui/season.mjs": ("season.mjs", "text/javascript; charset=utf-8"),
+              "/ui/library.mjs": ("library.mjs", "text/javascript; charset=utf-8"),
               "/ui/state.mjs": ("state.mjs", "text/javascript; charset=utf-8"),
               "/ui/app.css": ("app.css", "text/css; charset=utf-8")}
 
@@ -433,10 +512,12 @@ def _handler(service, token, allowed_root, instance_id):
                 return False
 
         def _authenticated(self, bearer_only=False):
+            self.browser = False
             supplied = self.headers.get("Authorization", "")
             if hmac.compare_digest(supplied.encode("utf-8"), ("Bearer " + token).encode("ascii")):
                 return True
             if not bearer_only and self._cookie_session():
+                self.browser = True
                 if not self._same_origin(mutation=self.command == "POST"):
                     self._reply(403, _failure("ui_origin_rejected", "A same-origin browser request is required"))
                     return False
@@ -483,6 +564,29 @@ def _handler(service, token, allowed_root, instance_id):
                                           "allowed_root": str(allowed_root),
                                           "max_upload_bytes": MAX_UPLOAD_BYTES,
                                           "api_version": API_VERSION}))
+            elif self.path.startswith("/ui/delivery/"):
+                try:
+                    parts = self.path[len("/ui/delivery/"):].split("/")
+                    types = {"file": "application/x-subrip", "zip": "application/zip",
+                             "manifest": "application/json", "report": "text/plain; charset=utf-8"}
+                    if len(parts) != 2 or parts[1] not in types:
+                        raise ProjectError("invalid_request", "Select an existing delivery")
+                    rid, kind = parts
+                    receipt = service.receipt(rid)
+                    if receipt["state"] != "completed" or receipt["operation"] != "delivery.publish":
+                        raise ProjectError("invalid_request", "Delivery is not complete")
+                    result = receipt["result"]
+                    if kind != "file" and result.get("zip_request_id") != rid:
+                        raise ProjectError("invalid_request", "Select the ZIP receipt")
+                    filename, raw = service.delivery_download({"project_ids": result["project_ids"],
+                                                              "snapshot": result["snapshot"], "kind": kind},
+                                                             receipt_id=rid)
+                    self._file(raw, types[kind], filename)
+                except ProjectError as exc:
+                    response = _failure(exc.code, str(exc), exc.details)
+                    self._reply(_status(response), response)
+                except OSError:
+                    self._reply(500, _failure("io_error", "Cannot read the requested delivery"))
             elif self.path.startswith("/ui/download/"):
                 try:
                     download_id = self.path[len("/ui/download/"):]
@@ -500,7 +604,7 @@ def _handler(service, token, allowed_root, instance_id):
             elif self.path == "/api/v1/schema":
                 self._reply(200, _success({"operations": sorted(OPERATIONS),
                                           "request": {"operation": "string", "arguments": "object"},
-                                          "max_request_bytes": MAX_BODY}))
+                                          "max_request_bytes": MAX_BODY, "max_bulk_bytes": MAX_BULK}))
             else:
                 self._reply(404, _failure("endpoint_not_found", "Unknown API endpoint"))
 
@@ -510,11 +614,11 @@ def _handler(service, token, allowed_root, instance_id):
             length = self.headers.get_all("Content-Length", [])
             if len(length) != 1 or not length[0].isascii() or not length[0].isdecimal():
                 raise ProjectError("invalid_request", "One Content-Length header is required")
-            if len(length[0]) > 7:
-                raise ProjectError("request_too_large", "API request exceeds the one MiB limit")
+            if len(length[0]) > 8:
+                raise ProjectError("request_too_large", "API request exceeds the size limit")
             count = int(length[0])
-            if count > MAX_BODY:
-                raise ProjectError("request_too_large", "API request exceeds the one MiB limit")
+            if count > (MAX_BULK if self.path == "/api/v1/operations" else MAX_BODY):
+                raise ProjectError("request_too_large", "API request exceeds the size limit")
             if self.headers.get_content_type() != "application/json":
                 raise ProjectError("invalid_request", "Content-Type must be application/json")
             raw = self.rfile.read(count)
@@ -522,8 +626,13 @@ def _handler(service, token, allowed_root, instance_id):
             try:
                 if len(raw) != count:
                     raise ValueError("incomplete body")
-                return _json_loads(raw)
+                value = _json_loads(raw)
+                if count > MAX_BODY and (not isinstance(value, dict) or value.get("operation") not in BULK):
+                    raise ProjectError("request_too_large", "Only bulk imports allow more than one MiB")
+                return value
             except (ValueError, UnicodeError, RecursionError) as exc:
+                if count > MAX_BODY:
+                    raise ProjectError("request_too_large", "Invalid bulk import") from exc
                 raise ProjectError("invalid_json", "Request body must contain valid JSON") from exc
 
         def do_POST(self):
@@ -562,7 +671,7 @@ def _handler(service, token, allowed_root, instance_id):
                 elif self.path == "/api/v1/operations":
                     if not isinstance(body, dict) or set(body) != {"operation", "arguments"}:
                         raise ProjectError("invalid_request", "A request requires operation and arguments fields")
-                    response = _dispatch(service, body["operation"], body["arguments"], allowed_root)
+                    response = _dispatch(service, body["operation"], body["arguments"], allowed_root, self.browser)
                     self._reply(_status(response), response)
                 else:
                     self._reply(404, _failure("endpoint_not_found", "Unknown API endpoint"))
@@ -606,12 +715,17 @@ def serve_api(workspace, host="127.0.0.1", port=0, allowed_root=None):
                             "instance_id": instance_id, "endpoint": endpoint,
                             "token": token, "pid": os.getpid()}
             _write_registration(root, registration)
+            thread = threading.Thread(target=server.serve_forever, args=(.05,), daemon=True)
+            thread.start()
             try:
-                print(json.dumps(_success({"state": "ready", "endpoint": endpoint,
+                ready = probe_api(root, expected_instance=instance_id)
+                print(json.dumps(_success({**ready, "endpoint": endpoint,
                                           "connection_file": str(root / CONNECTION_FILE),
                                           "allowed_root": str(allowed_root)}), ensure_ascii=True), flush=True)
-                server.serve_forever(poll_interval=0.05)
+                thread.join()
             finally:
+                server.shutdown()
+                thread.join()
                 try:
                     saved = _read_registration(root)
                     if saved["instance_id"] == instance_id and hmac.compare_digest(saved["token"], token):

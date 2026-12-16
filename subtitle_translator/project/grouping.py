@@ -5,10 +5,27 @@ import hashlib
 import json
 import re
 
+from ..formatting import LYRIC, MARKERS, speaker_labels
 from .errors import ProjectError
 
 TAGS = {"i", "b", "u", "font"}
-MARKERS = re.compile(r"(?m)^\s*[-–—•]\s*")
+PARENTHESIS = re.compile(r"\(([^()\n]+)\)")
+SOUND = re.compile(
+    r"\b(?:music|song|sings?|singing|playing|ring\w*|buzz\w*|laugh\w*|cry\w*|sobs?|"
+    r"sobbing|sigh\w*|gasps?|screams?|shouts?|scream\w*|knock\w*|bang\w*|thud\w*|"
+    r"clatter\w*|close[sd]?|slam\w*|door|alarm|phone|applause|cheering|whisper\w*)\b", re.I)
+
+
+def accessibility_changes(source, target):
+    """Keep structural cues. An aside or a lone asterisk is not a sound marker."""
+    if len(LYRIC.findall(source)) != len(LYRIC.findall(target)):
+        yield "lyrics"
+    if len(speaker_labels(source)) != len(speaker_labels(target)):
+        yield "speaker_label"
+    sounds = [text for text in PARENTHESIS.findall(source) if SOUND.search(text)
+              or (text.isupper() and source.strip() == f"({text})" and len(text) > 3)]
+    if len(sounds) > len(PARENTHESIS.findall(target)):
+        yield "sound"
 
 
 class Markup(HTMLParser):
@@ -125,34 +142,52 @@ def translation_units(project_id, entries):
     return units
 
 
-def validate_mapping(unit, mapped):
-    """Validate shape/formatting/voice markers; semantic alignment still needs review."""
+def mapping_errors(unit, mapped):
+    """Report each affected cue, preserving markup state across the whole unit."""
     by_id = {item["entry_id"]: item for item in mapped}
     source = unit["source_entries"]
     # Protected/nonwritable entries remain part of the semantic unit as fixed context.
     target_texts = [by_id[e["entry_id"]]["text"] if e["entry_id"] in by_id
                     else e.get("target_text") or e["source_text"] for e in source]
     target_profiles = profiles(target_texts)
-    errors = [message for p in target_profiles for message in p["errors"]]
-    if errors:
-        raise ProjectError("invalid_translation_formatting", "Target formatting is unbalanced or unsupported", {"issues": errors})
+    for row, profile in zip(source, target_profiles):
+        if profile["errors"]:
+            yield ProjectError("invalid_translation_formatting", "Target formatting is unbalanced or unsupported",
+                               {"issues": profile["errors"], "entry_id": row["entry_id"]})
     source_profiles = unit["formatting"]
     all_source = set().union(*(_signatures(p) for p in source_profiles))
     all_target = set().union(*(_signatures(p) for p in target_profiles))
-    if all_source != all_target:
-        raise ProjectError("formatting_scope_changed", "Target formatting styles/attributes differ from source")
     for original, expected, actual in zip(source, source_profiles, target_profiles):
-        if original["entry_id"] not in by_id:
+        details = {"entry_id": original["entry_id"]}
+        source_styles, target_styles = _signatures(expected), _signatures(actual)
+        changed_colors = any(style[0] == "font" for style in source_styles ^ target_styles)
+        if changed_colors or (all_source != all_target and source_styles != target_styles):
+            yield ProjectError("formatting_scope_changed", "Target formatting styles/attributes differ from source", details)
+        elif original["entry_id"] not in by_id:
             continue
-        if not _uniform_styles(expected).issubset(_uniform_styles(actual)):
-            raise ProjectError("formatting_scope_changed", "Full-cue source formatting was not retained", {"entry_id": original["entry_id"]})
+        elif not _uniform_styles(expected).issubset(_uniform_styles(actual)):
+            yield ProjectError("formatting_scope_changed", "Full-cue source formatting was not retained", details)
         # Partial source emphasis cannot be widened to the whole target unit/cue.
-        if _signatures(expected) - _uniform_styles(expected) and _uniform_styles(actual) - _uniform_styles(expected):
-            raise ProjectError("formatting_scope_changed", "Partial emphasis was expanded to the whole cue", {"entry_id": original["entry_id"]})
+        elif source_styles - _uniform_styles(expected) and _uniform_styles(actual) - _uniform_styles(expected):
+            yield ProjectError("formatting_scope_changed", "Partial emphasis was expanded to the whole cue", details)
         if len(MARKERS.findall(expected["plain"])) != len(MARKERS.findall(actual["plain"])):
-            raise ProjectError("speaker_markers_changed", "Dialogue speaker markers must remain attached to their cue", {"entry_id": original["entry_id"]})
-        for pattern in (r"\[[^\]]*\]", r"[♪♫]"):
+            yield ProjectError("speaker_markers_changed", "Dialogue speaker markers must remain attached to their cue", details)
+        changed = list(accessibility_changes(expected["plain"], actual["plain"]))
+        for marker, pattern in (("brackets", r"\[[^\]]*\]"), ("music", r"[♪♫]")):
             if len(re.findall(pattern, expected["plain"])) != len(re.findall(pattern, actual["plain"])):
-                raise ProjectError("accessibility_markers_changed", "Accessibility/music markers were lost or added", {"entry_id": original["entry_id"]})
+                changed.append(marker)
+        if changed:
+            yield ProjectError("accessibility_markers_changed", "Check speaker labels, sounds and lyric markers",
+                               {"entry_id": original["entry_id"], "markers": changed})
+
+
+def partial_styles(unit):
     return [{"code": "partial_formatting_review", "entry_id": e["entry_id"]}
-            for e, p in zip(source, source_profiles) if _signatures(p) - _uniform_styles(p)]
+            for e, p in zip(unit["source_entries"], unit["formatting"]) if _signatures(p) - _uniform_styles(p)]
+
+
+def validate_mapping(unit, mapped):
+    """Validate shape/formatting/voice markers; semantic alignment still needs review."""
+    for error in mapping_errors(unit, mapped):
+        raise error
+    return partial_styles(unit)

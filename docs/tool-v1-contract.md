@@ -1,6 +1,30 @@
-# Felirateszköz v1.2 — kontextus és felügyelt fordítás
+# Felirateszköz v1.5 — évadok, filmgyűjtemények és független lektorálás
 
-Az API verziója 1.2, a munkatér sémája 3. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A futtatható példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) írja le.
+Az API verziója 1.5, a munkatér sémája 5. A CLI, az API és a [böngészős szerkesztő](gui-preview.md) közös szolgáltatást használ. A [projektkönyvtár útmutatója](project-library.hu.md) bemutatja az évadok és filmek rendezését, az öröklést és a fordítási sort. További példákat az [agentes munkafolyamat](agent-tool-workflow.md), a mérföldköveket a [fejlesztési terv](tool-first-development-plan.md) tartalmazza.
+
+## Teljes futás
+
+Az [agentes útmutató](workflow-m4.md) tartalmazza a futás indítását, az önálló folytatást és a letöltést. A CLI-ben a pont helyére szóköz kerül. Az API az azonos nevű műveletet és az arguments objektumot fogadja.
+
+| Műveletek | Eredmény |
+|---|---|
+| collection.plan, collection.apply | Előnézet és lenyomattal ellenőrzött, folytatható felvétel |
+| workflow.start, workflow.status, workflow.packet | Kijelölés, aktuális fázis, feladat és összetartozó egységek |
+| workflow.analyze, workflow.check, workflow.draft, workflow.resume | Jelenetek, ellenőrzés, vázlat és ellenőrzött beküldés |
+| proofread.start, proofread.status, proofread.packet | Független lektorálás bekapcsolása, haladás, a forrás, a fordítás és a kontextus együtt |
+| proofread.check, proofread.submit, proofread.changes | Előzetes ellenőrzés, teljes szakasz igazolása, javítások visszanézése |
+| review.search, review.impact, review.report, review.edit | Kétnyelvű keresés, előnézet, időzített lista és döntés |
+| delivery.status, delivery.publish, workflow.verify | Revízióhoz kötött fájlok, ZIP, két jelentés és visszaellenőrzés |
+
+Az importelőnézet, a csoportos felvétel és a futásindítás HTTP-korlátja 16 MiB. A többi műveleté 1 MiB. A CLI az írás előtt elmenti a pontos kérést. Bizonytalan kimenetelnél a válasz felső szintű request_id mezőjével kérd le a nyugtát. A helyi request reconcile ellenőrzi a kimenetet is. A workflow.resume nyugtája az elfogadott lépést igazolja. A csomag készültségét a workflow.status és a workflow.verify mutatja.
+
+## Független lektorálás
+
+Az új futás indításakor a `proofread` logikai mező kapcsolja be, egy meglévőnél a `proofread.start` és az aktív futásazonosító. Az 5-ös munkatérben az alkalmazás a fordítási sor befejezése után külön követi a lektorálást. A fordító és a lektor külön agent. A kliens által megadott szerzőnév azonosítása a véletlen önellenőrzés ellen véd. A helyi rendszer nem hitelesíti a mögöttes modellt.
+
+A felület **Futás és letöltések** nézetében kapcsolható be a lektorálás. A jelölőnégyzet új futásra vonatkozik. A **Független lektorálás kérése** a meglévő futás teljes kijelölésére érvényes. A szerkesztő nem indít külső modellt. A **Lektori javítások** nézet az időponton és az indokon keresztül visszavezet a forráshoz, a korábbi szöveghez és a módosított változathoz.
+
+A végleges letöltéshez a teljes aktuális verziót át kell nézni. A forrás és a piszkozat továbbra is hozzáférhető. Módosítás után az érintett felirat ismét lektorálásra vár. A [műveleti útmutató](workflow-m4.md#independent-proofreading) tartalmazza a szöveges formátumot és a folytatási szabályokat. Az 1.4-es célfájlok ellenőrzése a korabeli tördelést használja.
 
 ## Belépési pont és függőségek
 
@@ -32,9 +56,21 @@ M0 döntés: az eredeti fájl **byte-pontos archívuma a SQLite projekt rekordj�
 | Eredeti adatok | Eredeti byte-ok és SHA-256, indexek, szövegek és időzítés külön megőrzött adatok |
 | Munkaváltozat | Külön `source_text`, `start_ms`, `end_ms`, `source_revision`, `timing_revision`; `entry.edit` művelettel módosítható |
 | Revízió | Új projekt `revision=1`, `context_revision=0`; eredeti adatokra támaszkodó védelmek már működnek |
-| Séma | SQLite `application_id=0x53554241`, `user_version=3` |
+| Séma | SQLite `application_id=0x53554241`, `user_version=5` |
 
-Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. Új munkatér v3-as. A v1 és v2 adatai olvashatók. Szerkesztés előtt explicit `workspace migrate --expected-version 1` vagy `2` szükséges a doctor szerinti verzióval, régi kliensek bezárása után. A művelet írási zárolás mellett külön, ellenőrzött SQLite-mentést készít. A `before-schema-v1.sqlite3` vagy `before-schema-v2.sqlite3` fájlt soha nem írja felül. Idegen sémát nem alakít át.
+Az alaptáblák mellett a v2 a fordításokat, csomagokat, javításokat és munkajelzéseket tárolja. A v3 a `context_changes` verziózott változásait, a `context_impacts` bejegyzésenként szükséges verzióját és a `proposals` javaslatait adja hozzá. A v4 a könyvtárat, a közös szabályokat, a feliratok besorolását és a sorrendet tárolja. A korábbi feliratok önállóan jelennek meg az eredeti azonosítójukkal.
+
+Az 5-ös séma tárolja az importbesorolást, a futás lépéseit, a vázlatokat, az ellenőrzési döntéseket, a javításokat és a hitelesített letöltések hivatkozásait.
+
+A v1–v4 adatok a meglévő olvasó műveletekkel érhetők el. Szerkesztés előtt zárd be a régi klienseket, majd használd a `workspace migrate --expected-version 4` parancsot a `doctor` által jelzett verziószámmal (1, 2, 3 vagy 4). A művelet írási zárolás mellett ellenőrzött SQLite-mentést készít. Meglévő `before-schema-vN.sqlite3` fájlt nem ír felül, idegen sémát nem alakít át.
+
+## Projektkönyvtár és fordítási sor
+
+- `library.get` / `library get` a teljes hierarchiát, az önálló feliratokat, a lomtárat, a közös szabályokat és a sor állapotát adja vissza. A `project.list` továbbra is lapozható, csak az aktív feliratokat listázza.
+- `library.edit` / `library edit --request <fájl>` a könyvtár `expected_revision` értékét ellenőrzi. Az új könyvtár revíziója 0. Minden sikeres könyvtárművelet eggyel emeli. A `project` művelethez a felirat `expected_project_revision` értéke is szükséges. A fordítás, import és az állapotjelzések külön változnak, ezért a teljes pillanatképet újra le kell kérni. A mentett kérésre a szokásos UUID és nyugta szabályai vonatkoznak.
+- A `create`, `update`, `project`, `trash`, `restore`, `disband`, `context`, `queue`, `pause`, `resume`, `stop` műveletek bemenetét a [LibraryEditArguments](schemas/tool-v1.schema.json) írja le. Hibás vagy elavult módosításkor a teljes könyvtárművelet visszagördül. A tömeges megnyitás fájlonként külön import és besorolás.
+- A `shared_from` mező a forráscsomópont azonosítóját, nevét, típusát és a közös szabály verzióját őrzi. A saját `context_revision` és az érintett sorok `required_version` mezője feliratonként változik. Közös adatot közvetlenül a feliratban módosítani nem lehet (`shared_context_protected`).
+- A `queue_not_current` hibánál olvasd újra a sort. A `queue_not_running` szünetet vagy beavatkozást igénylő állapotot jelent. A `queue_active` a még folyamatban lévő kijelölést védi. A `language_change_conflict` a már mentett fordítások, javaslatok és helyi döntések nyelvpárját védi.
 
 ## Szigorú import
 

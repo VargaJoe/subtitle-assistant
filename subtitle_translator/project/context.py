@@ -6,7 +6,7 @@ import uuid
 from .common import _hash, _now, _page, _project
 from .errors import ProjectError
 from .grouping import translation_units, validate_mapping
-from .story import (GLOSSARY, candidate, coverage, glossary_questions, load_records, pending_comparisons, save_delta,
+from .story import (GLOSSARY, candidate, changed_coverage, coverage, glossary_questions, load_records, pending_comparisons, save_delta,
                     suggest_scenes, validate_record)
 from .translation import (_actor, _advance, _apply_translations, _entries, _public_entry,
                           _require, _revision)
@@ -24,7 +24,7 @@ def _inherit(connection, parent_id, project, records, actor):
     existing = {r["key"].casefold() for r in records.values() if r["kind"] in GLOSSARY and r["scope"] != "scene"}
     delta = {}
     for item in load_records(connection, parent_id).values():
-        if item["scope"] != "series" or item["kind"] not in GLOSSARY:
+        if "shared_from" in item or item["scope"] != "series" or item["kind"] not in GLOSSARY:
             continue
         if item["key"].casefold() in existing or item.get("needs_review"):
             continue
@@ -64,10 +64,14 @@ class ContextOperations:
                 "SELECT affected_json FROM context_changes WHERE project_id=? ORDER BY version DESC LIMIT 1",
                 (project_id,)).fetchone()
             proposals = list(pending_comparisons(connection, project_id, units))
+            accepted = set()
+            if connection.execute("PRAGMA user_version").fetchone()[0] >= 5:
+                accepted = {r[0] for r in connection.execute(
+                    "SELECT finding_id FROM review_actions WHERE project_id=? AND action='accept_once'", (project_id,))}
             return {"project_id": project_id, "revision": project["revision"],
                     "context_revision": project["context_revision"], "candidate": candidate(project["source_path"]),
                     "suggestions": suggest_scenes(units), "proposals": proposals,
-                    "glossary_reviews": list(glossary_questions(records, units)),
+                    "glossary_reviews": list(glossary_questions(records, units, accepted, project["target_language"])),
                     "records": [dict(r, affected=affected[key]) for key, r in records.items()],
                     "last_affected": json.loads(last[0]) if last else []}
 
@@ -109,50 +113,47 @@ class ContextOperations:
                               for r in rows]}
 
     def edit_context(self, request):
-        def action(connection, req):
-            choices = ("record", "records", "delete_id", "inherit_from")
-            _require(req, ("project_id", "request_id", "expected_project_revision"), (*choices, "actor"))
-            if sum(k in req for k in choices) != 1:
-                raise ProjectError("invalid_request", "Select one context edit operation")
-            pid = req["project_id"]
-            project = _project(connection, pid)
-            _revision(project, req["expected_project_revision"])
-            actor = _actor(req.get("actor", "human"))
-            records = load_records(connection, pid)
-            units = _units(connection, pid)
-            ids = {i for u in units for i in u["entry_ids"]}
-            if "delete_id" in req:
-                key = req["delete_id"]
-                if not isinstance(key, str) or key not in records:
-                    raise ProjectError("context_not_found", "Context record does not exist")
-                delta = {key: None}
-            elif "inherit_from" in req:
-                delta = _inherit(connection, req["inherit_from"], project, records, actor)
-            else:
-                items = req.get("records", [req.get("record")])
-                if not isinstance(items, list) or not 1 <= len(items) <= 100:
-                    raise ProjectError("invalid_context", "Provide 1 to 100 records")
-                delta = {}
-                for raw in items:
-                    record = validate_record(raw, project, ids, records, actor)
-                    if record["id"] in delta:
-                        raise ProjectError("invalid_context", "Duplicate edit")
-                    delta[record["id"]] = record
-            updated = {k: v for k, v in {**records, **delta}.items() if v}
-            _check_scenes(updated, units, delta)
-            old, new = coverage(records, units), coverage(updated, units)
-            affected = set()
-            for key in old.keys() | new.keys():
-                if key in delta:
-                    affected.update(old.get(key, []))
-                    affected.update(new.get(key, []))
-                else:
-                    affected.update(set(old[key]) ^ set(new[key]))
-            save_delta(connection, project, actor, delta, affected)
-            return {"project_id": pid, "revision": _advance(connection, pid),
-                    "context_revision": project["context_revision"] + 1, "affected": sorted(affected),
-                    "record_ids": list(delta)}
-        return self._mutate("context.edit", request, action)
+        return self._mutate("context.edit", request, self._context_action)
+
+    @staticmethod
+    def _context_action(connection, req):
+        choices = ("record", "records", "delete_id", "inherit_from")
+        _require(req, ("project_id", "request_id", "expected_project_revision"), (*choices, "actor"))
+        if sum(k in req for k in choices) != 1:
+            raise ProjectError("invalid_request", "Select one context edit operation")
+        pid = req["project_id"]
+        project = _project(connection, pid)
+        _revision(project, req["expected_project_revision"])
+        actor = _actor(req.get("actor", "human"))
+        records = load_records(connection, pid)
+        units = _units(connection, pid)
+        ids = {i for u in units for i in u["entry_ids"]}
+        if "delete_id" in req:
+            key = req["delete_id"]
+            if not isinstance(key, str) or key not in records:
+                raise ProjectError("context_not_found", "Context record does not exist")
+            delta = {key: None}
+        elif "inherit_from" in req:
+            delta = _inherit(connection, req["inherit_from"], project, records, actor)
+        else:
+            items = req.get("records", [req.get("record")])
+            if not isinstance(items, list) or not 1 <= len(items) <= 100:
+                raise ProjectError("invalid_context", "Provide 1 to 100 records")
+            delta = {}
+            for raw in items:
+                record = validate_record(raw, project, ids, records, actor)
+                if record["id"] in delta:
+                    raise ProjectError("invalid_context", "Duplicate edit")
+                delta[record["id"]] = record
+        if any("shared_from" in records.get(key, {}) for key in delta):
+            raise ProjectError("shared_context_protected", "Edit this record on its library node or add a local exception")
+        updated = {k: v for k, v in {**records, **delta}.items() if v}
+        _check_scenes(updated, units, delta)
+        affected = changed_coverage(records, updated, delta, units)
+        save_delta(connection, project, actor, delta, affected)
+        return {"project_id": pid, "revision": _advance(connection, pid),
+                "context_revision": project["context_revision"] + 1, "affected": sorted(affected),
+                "record_ids": list(delta)}
 
     def decide_proposal(self, request):
         def action(connection, req):
@@ -181,6 +182,11 @@ class ContextOperations:
                     raise ProjectError("proposal_stale", "Source, context or current translation changed")
                 items = json.loads(row["entries_json"])
                 validate_mapping(starts[items[0]["entry_id"]], items)
+                # A bulk suggestion carries unchanged neighbors as evidence.
+                # Accept only explicitly proposed corrections, leaving the
+                # neighbors' review, protection and translation history intact.
+                if "correction_id" in items[0]:
+                    items = [item for item in items if item["correction_id"] is not None]
                 if any(lookup[i["entry_id"]]["protected"] for i in items) and not req.get("confirm_protected"):
                     raise ProjectError("manual_edit_protected", "Confirm protected entries before acceptance")
                 changes = [(lookup[i["entry_id"]], {**i, "state": "translated", "review_state": "human_reviewed"})
@@ -188,6 +194,13 @@ class ContextOperations:
                 # Other scenes may have changed since submission. Record the version actually used.
                 snapshot = {**project, "context_revision": row["context_revision"]}
                 _apply_translations(connection, snapshot, changes, actor, accepting=True)
+                for item in items:
+                    if "correction_id" in item:
+                        connection.execute(
+                            """UPDATE corrections SET change_id=(SELECT change_id FROM changes
+                               WHERE entry_id=? ORDER BY rowid DESC LIMIT 1)
+                               WHERE project_id=? AND correction_id=? AND proposal_id=?""",
+                            (item["entry_id"], pid, item["correction_id"], row["proposal_id"]))
             state = "accepted" if req["decision"] == "accept" else "rejected"
             connection.execute("UPDATE proposals SET state=?, decided_by=?, decided_at=? WHERE proposal_id=?",
                                (state, actor, _now(), row["proposal_id"]))

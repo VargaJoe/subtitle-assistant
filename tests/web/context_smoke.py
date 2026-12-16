@@ -64,7 +64,7 @@ def smoke():
             page.get_by_role("button", name="Munkatér frissítése").click(timeout=7000)
             expect(page.locator("#global-message")).to_contain_text("munkatér frissítve")
             browser.close()
-        assert call("doctor")["schema_version"] == 3 and (workspace / "before-schema-v2.sqlite3").is_file()
+        assert call("doctor")["schema_version"] == 5 and (workspace / "before-schema-v2.sqlite3").is_file()
         launch = launch_gui(workspace, allowed_root=root, no_browser=True)
         pid = call("project.import", input_path=str(source))["project"]["project_id"]
         ids = [e["entry_id"] for e in call("entry.list", project_id=pid)["items"]]
@@ -98,6 +98,8 @@ def smoke():
                 find("#record-evidence").fill("1, 2")
                 capture("edit")
                 find("#context-save").click()
+                expect(find("#review-body")).to_contain_text("2 jelzés")
+                find("#review-commit").click()
                 expect(find("#impact-title")).to_contain_text("2 / 2")
                 expect(find("#impact-prepare")).to_be_enabled()
                 capture("impact")
@@ -156,6 +158,7 @@ def smoke():
                 find("#record-value").fill("Piros")
                 find("#record-source").fill("Próbaszótár")
                 find("#context-save").click()
+                find("#review-commit").click()
                 expect(find("#context-form")).to_be_hidden()
                 find("#import-open").click()
                 find("#import-file").set_input_files({
@@ -168,6 +171,7 @@ def smoke():
                 find("#context-inherit").click()
                 find("#inherit-project").select_option(pid)
                 find("#context-save").click()
+                find("#review-commit").click()
                 expect(find("#impact-title")).to_contain_text("1 / 1")
                 pid2 = next(p["project_id"] for p in call("project.list")["items"] if p["project_id"] != pid)
                 inherited = call("context.get", project_id=pid2)["records"]
@@ -177,6 +181,7 @@ def smoke():
                 find("#context-list").get_by_role("button", name="Határok szerkesztése").first.click()
                 find("#record-value").fill("Az első találkozás")
                 find("#context-save").click()
+                find("#review-commit").click()
                 expect(find("#impact-title")).to_contain_text("2 / 2")
                 assert len(call("context.get", project_id=pid2)["records"]) == 2
                 print("PASS GUI import → second episode inherits only glossary → edit scene")

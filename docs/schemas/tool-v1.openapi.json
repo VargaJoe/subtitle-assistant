@@ -3,8 +3,8 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "info": {
     "title": "Subtitle Assistant local agent API",
-    "version": "1.2",
-    "description": "Model-free local transport over the shared project service (storage schema 3). Start with the CLI api serve command and read the actual endpoint/token from the workspace api-connection.json. The token is a local workspace credential; agent/actor labels are attribution data. No model SDK, OAuth or remote server is involved."
+    "version": "1.5",
+    "description": "Model-free local transport over the shared project service (storage schema 5). Start with the CLI api serve command and read the actual endpoint/token from the workspace api-connection.json. The token is a local workspace credential; agent/actor labels are attribution data. No model SDK, OAuth or remote server is involved."
   },
   "servers": [
     {
@@ -130,7 +130,7 @@
     "/api/v1/operations": {
       "post": {
         "operationId": "invokeOperation",
-        "description": "Invoke one of the closed OperationRequest branches. Requests need application/json and exactly one valid Content-Length header; transfer encoding, duplicate JSON fields, non-finite numbers and bodies over one MiB are refused. File paths resolve inside the server's allowed root. Mutation results carry a UUID receipt; save the exact payload before submission and inspect request.receipt if publication is uncertain.",
+        "description": "Invoke one of the closed OperationRequest branches. Requests need application/json and exactly one valid Content-Length header; transfer encoding, duplicate JSON fields, non-finite numbers and bodies over one MiB are refused except collection.plan, collection.apply and workflow.start, which allow 16 MiB. File paths resolve inside the server's allowed root. Mutation results carry a UUID receipt; save the exact payload before submission and inspect request.receipt if publication is uncertain.",
         "x-max-request-bytes": 1048576,
         "requestBody": {
           "required": true,
@@ -144,7 +144,7 @@
         },
         "responses": {
           "200": {
-            "description": "Operation-specific data in the shared envelope. See Batch/BatchPrepareResult/BatchSubmitResult, Entry/EntryChangeResult, JobStatus and Capabilities definitions; other operations expose their service result object.",
+            "description": "Operation-specific data in the shared envelope. See Library/LibraryEditResult, Batch/BatchPrepareResult/BatchSubmitResult, Entry/EntryChangeResult, JobStatus and Capabilities definitions; other operations expose their service result object.",
             "content": {
               "application/json": {
                 "schema": {
@@ -230,6 +230,70 @@
           }
         }
       }
+    },
+    "/ui/delivery/{request_id}/{kind}": {
+      "get": {
+        "operationId": "downloadVerifiedDelivery",
+        "description": "Current completed delivery only. The request ID is from the file or ZIP receipt. Old revisions are refused.",
+        "parameters": [
+          {
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path"
+          },
+          {
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "zip",
+                "file",
+                "manifest",
+                "report"
+              ]
+            },
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified download",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/x-subrip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Authentication, receipt or verification failure"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -264,6 +328,12 @@
       },
       "JobStatus": {
         "$ref": "tool-v1.schema.json#/$defs/JobStatus"
+      },
+      "Library": {
+        "$ref": "tool-v1.schema.json#/$defs/Library"
+      },
+      "LibraryEditResult": {
+        "$ref": "tool-v1.schema.json#/$defs/LibraryEditResult"
       }
     }
   }

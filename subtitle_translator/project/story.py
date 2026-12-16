@@ -5,11 +5,11 @@ from pathlib import Path
 import re
 import uuid
 
-from .common import _json, _now
+from .common import _hash, _json, _now
 from .errors import ProjectError
 from .grouping import translation_units
 
-GLOSSARY = ("name", "nickname", "term")
+GLOSSARY = ("name", "nickname", "term", "phrase", "rank")
 KINDS = GLOSSARY + ("identity", "story", "genre", "tone", "character", "relationship",
                     "address", "scene", "speaker", "question")
 SCOPES = ("series", "film", "episode", "scene")
@@ -59,6 +59,9 @@ def validate_record(raw, project, ids, records, actor):
     record = dict(raw)
     if "id" in raw:
         _check(isinstance(raw["id"], str) and raw["id"] in records, "Unknown context record")
+        previous = records[raw["id"]]
+        if "inherited_from" in previous:
+            record["inherited_from"] = previous["inherited_from"]
     else:
         record["id"] = "ctx_" + uuid.uuid4().hex
     if raw["kind"] in ("address", "relationship", "speaker", "scene"):
@@ -77,20 +80,57 @@ def load_records(connection, project_id):
                 records.pop(key, None)
             else:
                 records[key] = value
+    # Current views use today's folder names. Saved batches and history keep
+    # their original provenance without invalidating translations on rename.
+    shared = [r["shared_from"] for r in records.values() if "shared_from" in r]
+    if shared:
+        names = {key: connection.execute("SELECT name FROM library_nodes WHERE id=?", (key,)).fetchone()[0]
+                 for key in {s["node_id"] for s in shared}}
+        for source in shared:
+            source["name"] = names[source["node_id"]]
     return records
 
 
 def _contains(text, variants):
     text = " ".join(text.casefold().split())
-    return any(re.search(r"(?<!\w)" + re.escape(" ".join(v.casefold().split())) + r"(?!\w)", text)
+    return any(re.search(r"(?<!\w)(?<!\w[-‐‑])" + re.escape(" ".join(v.casefold().split())) + r"(?!\w|[-‐‑]\w)", text)
                for v in variants)
+
+
+def rule_key(record):
+    kind = "glossary" if record["kind"] in GLOSSARY else record["kind"]
+    if kind in ("address", "relationship"):
+        direction = tuple(record.get(k, "unknown").strip().casefold() for k in ("speaker", "addressee"))
+        if "unknown" not in direction:
+            return (kind, *direction)
+    return (kind, record["key"].strip().casefold())
 
 
 def relevant(records, unit):
     first, last = unit["source_entries"][0]["ordinal"], unit["source_entries"][-1]["ordinal"]
     active, characters = [], []
+    applicable = []
+    priorities = {}
+    observations = [r for r in records.values() if r["kind"] in ("scene", "speaker")
+                    and r.get("start", first) <= last and r.get("end", last) >= first]
+    speakers = [r for r in observations if r["kind"] == "speaker"] or observations
     for record in records.values():
         if record.get("start", first) > last or record.get("end", last) < first:
+            continue
+        if record["kind"] == "address" and speakers:
+            # Direction is meaningful only where the participants are known.
+            if not any(all(r.get(k, "unknown") == "unknown" or record.get(k, "unknown") == "unknown"
+                           or r[k].casefold() == record[k].casefold() for k in ("speaker", "addressee"))
+                       for r in speakers):
+                continue
+        # A local rule wins only within its actual range. The library has
+        # already selected the closest ancestor for each shared key.
+        priority = 0 if "shared_from" in record else 2 if record["scope"] == "scene" else 1
+        key = rule_key(record)
+        priorities[key] = max(priority, priorities.get(key, 0))
+        applicable.append((record, key, priority))
+    for record, key, priority in applicable:
+        if priority < priorities[key]:
             continue
         if record["kind"] in (*GLOSSARY, "character"):
             characters.append(record)
@@ -99,13 +139,9 @@ def relevant(records, unit):
     # A name may be relevant even without a vocative in the current dialogue.
     participants = " ".join(r[k] for r in active for k in ("speaker", "addressee")
                             if r.get(k) and r[k] != "unknown")
-    # A local exception for the same term takes priority over an inherited default.
-    scoped_keys = {r["key"].casefold() for r in characters if r["scope"] == "scene" and r["kind"] in GLOSSARY}
     for record in characters:
-        if record["scope"] != "scene" and record["kind"] in GLOSSARY and record["key"].casefold() in scoped_keys:
-            continue
         text = unit["source_text"]
-        if record["kind"] != "term":
+        if record["kind"] not in ("term", "phrase", "rank"):
             text += " " + participants
         if _contains(text, [record["key"], *record.get("aliases", [])]):
             active.append(record)
@@ -129,30 +165,41 @@ def context_for_batch(records, units, version):
     return {"version": version, "records": list(used.values())}
 
 
-def glossary_notes(payload, unit, mapped):
+def glossary_notes(payload, unit, mapped, language=""):
     texts = {e["entry_id"]: e["text"] for e in mapped}
     target = " ".join(texts.get(e["entry_id"], e.get("target_text") or "") for e in unit["source_entries"])
     records = [r for r in payload.get("context", {}).get("records", []) if r["id"] in unit["context_ids"]]
-    return glossary_checks(records, unit, target)
+    return glossary_checks(records, unit, target, language)
 
 
-def glossary_checks(records, unit, target):
+def glossary_checks(records, unit, target, language=""):
+    from .hungarian import inflected_name, is_hungarian
     for record in records:
         if (record["kind"] in GLOSSARY
                 and _contains(unit["source_text"], [record["key"], *record.get("aliases", [])])
-                and not _contains(target, [record["value"], *record.get("forms", [])])):
+                and not _contains(target, [record["value"], *record.get("forms", [])])
+                and not (is_hungarian(language) and inflected_name(record, target))):
             # Morphology and register require a reader. This is a question, not a verdict.
             yield {"code": "glossary_review", "unit_id": unit["unit_id"], "record_id": record["id"]}
 
 
-def glossary_questions(records, units):
+def glossary_identity(unit, record_id):
+    """The same accepted spelling should disappear from both review surfaces."""
+    stamp = [unit["unit_id"], record_id,
+             [(e["entry_id"], e["required_version"], e["target_text"]) for e in unit["source_entries"]]]
+    return _hash(_json(stamp).encode("utf-8"))
+
+
+def glossary_questions(records, units, accepted=(), language=""):
     """Use the accepted variants to suggest checks, leaving explicit human decisions intact."""
     for unit in units:
         members = unit["source_entries"]
         if not all(e["target_text"] for e in members) or all(e["review_state"] == "human_reviewed" for e in members):
             continue
         text = " ".join(e["target_text"] for e in members)
-        for note in glossary_checks(relevant(records, unit), unit, text):
+        for note in glossary_checks(relevant(records, unit), unit, text, language):
+            if accepted and glossary_identity(unit, note["record_id"]) in accepted:
+                continue
             yield dict(note, ordinals=[e["ordinal"] for e in members])
 
 
@@ -170,6 +217,19 @@ def pending_comparisons(connection, project_id, units):
                "entries": [{"entry_id": item["entry_id"], "text": item["text"],
                             "ordinal": item["before"]["ordinal"], "protected": bool(item["before"]["protected"]),
                             "current": current[item["entry_id"]]["target_text"]} for item in items]}
+
+
+def changed_coverage(records, updated, delta, units):
+    old, new = coverage(records, units), coverage(updated, units)
+    affected = set()
+    for key in old.keys() | new.keys():
+        before, after = set(old.get(key, [])), set(new.get(key, []))
+        # A dated rule can shorten the effective range of an unchanged
+        # predecessor. Its overlapping cues still use the same decision.
+        old_source = records.get(key, {}).get("shared_from")
+        same_rule = old_source and old_source == updated.get(key, {}).get("shared_from")
+        affected.update(before | after if key in delta and not same_rule else before ^ after)
+    return affected
 
 
 def save_delta(connection, project, actor, delta, ordinals):

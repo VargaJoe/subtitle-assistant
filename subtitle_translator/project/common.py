@@ -11,7 +11,7 @@ import uuid
 from .errors import ProjectError
 from .srt import MAX_INTEGER
 
-API_VERSION = "1.2"
+API_VERSION = "1.5"
 
 
 def _now():
@@ -70,7 +70,7 @@ def _receipt(connection, request_id, operation, payload_hash):
     return row
 
 
-def _project(connection, project_id):
+def _project(connection, project_id, *, include_deleted=False):
     if not isinstance(project_id, str) or not project_id:
         raise ProjectError("invalid_request", "project_id must be a non-empty string")
     row = connection.execute(
@@ -82,6 +82,9 @@ def _project(connection, project_id):
     ).fetchone()
     if row is None:
         raise ProjectError("project_not_found", "Project does not exist", {"project_id": project_id})
+    if not include_deleted and connection.execute("PRAGMA user_version").fetchone()[0] >= 4:
+        if connection.execute("SELECT 1 FROM hidden_projects WHERE project_id=?", (project_id,)).fetchone():
+            raise ProjectError("project_not_found", "Restore the subtitle from the trash before using it")
     return dict(row)
 
 

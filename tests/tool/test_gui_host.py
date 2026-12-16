@@ -4,6 +4,7 @@ import base64
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import socket
 import subprocess
@@ -121,6 +122,42 @@ class GuiHostTests(unittest.TestCase):
         self.assertFalse(self.registration["token"] in (self.workspace / LAUNCH_FILE).read_text())
         for name in ("gui-api.stdout.log", "gui-api.stderr.log"):
             self.assertFalse(self.registration["token"] in (self.workspace / name).read_text())
+
+    @unittest.skipUnless(os.name == "nt", "Windows launcher")
+    def test_windows_launcher_from_another_directory(self):
+        launcher = str(ROOT / "Start-SubtitleAssistant.cmd")
+        # A Python-only PATH exercises the fallback without the Windows py launcher.
+        options = dict(cwd=self.root, capture_output=True, text=True, timeout=20,
+                       env=dict(os.environ, PATH=str(Path(sys.executable).parent)))
+        workspace = self.root / "film collection"
+        args = [launcher, "--no-browser", "--workspace", str(workspace), "--json"]
+        try:
+            for first in (True, False):
+                result = subprocess.run(args, **options)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                data = json.loads(result.stdout)["data"]
+                self.assertEqual(Path(data["workspace"]), workspace)
+                self.assertEqual(data["server_started"], first)
+                self.assertNotIn("#ticket=", result.stdout)
+        finally:
+            if (workspace / CONNECTION_FILE).exists():
+                stop_api(workspace)
+        result = subprocess.run([launcher, "--demo", "--workspace", str(workspace)], **options)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("Use --demo alone", result.stderr)
+        options["env"]["PATH"] = str(self.root)
+        result = subprocess.run([launcher, "--help"], **options)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Install Python 3.10", result.stderr)
+
+    def test_browser_failure_can_be_retried_without_restarting_server(self):
+        with patch("subtitle_translator.project.gui_host.webbrowser.open", return_value=False):
+            with self.assertRaises(ProjectError) as error:
+                launch_gui(self.workspace, allowed_root=self.allowed)
+        self.assertEqual(error.exception.code, "browser_unavailable")
+        self.assertNotIn("ticket", str(error.exception))
+        attached = launch_gui(self.workspace, allowed_root=self.allowed, no_browser=True)
+        self.assertFalse(attached["server_started"])
 
     def test_real_cli_parent_exit_keeps_server_alive_and_is_token_free(self):
         workspace = self.root / "cli-workspace"

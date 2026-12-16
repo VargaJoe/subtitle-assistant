@@ -1,5 +1,9 @@
 # Subtitle Assistant — eszközközpontú fejlesztési terv
 
+2026-12-14. Az M4.1 bevezeti a [független lektorálást](workflow-m4.md#independent-proofreading) az 1.5-ös API-val, változatlan 5-ös munkatérben. A [mérési jegyzőkönyv](m41-acceptance.hu.md) azonos kiinduló fordítással mutatja be az új tördelést és a lektori döntések hatását.
+
+2026-12-13. Az M3 és M7b után a [projektkönyvtár](project-library.hu.md) támogatja a meglévő projektek szerkesztését, filmgyűjtemények és évadok kezelését, az élő közös kontextust és a sorrendben végzett agentes fordítást. Az 1.4-es szerződés az 5-ös munkatérsémát használja. Az [M4 útmutató](workflow-m4.md) a beépített teljes folyamatot írja le. Az [M4 mind a 28 feladata](season-workflow-tasks.hu.md) elkészült. Az [átvételi jegyzőkönyv](m4-acceptance.hu.md) tartalmazza a 20 részes valós évad 18 788 bejegyzésének visszaellenőrzését, az 1.3-as kimenettel való összehasonlítást, a felügyelt filmgyűjtemény próbáját és a nyitott videós ellenőrzést.
+
 Dátum: 2026-11-16; implementációs állapot frissítve: 2026-11-18. M0/M1 mag és M2 agentes szolgáltatások elkészültek, az M7a korai GUI működő előzetese elérhető. A roundtrip eredmény az [M0/M1 pilotjelentésben](m0-m1-pilot.md), az első fordítási elfogadási állapot az [M2 pilotjelentésben](m2-agent-pilot.md), a futtatható parancsok az [agentes munkafolyamatban](agent-tool-workflow.md) találhatók. A [GUI-preview](gui-preview.md) és a teljes FBI első munkaváltozat használati elfogadása folyamatban; az M7a kilépési feltételei és a későbbi mérföldkövek még nyitottak.
 
 ## 1. Cél és rögzített prioritások
@@ -264,7 +268,8 @@ Minden mérföldkő használható eredményt és külön ellenőrizhető kilép�
 | M7a — korai felügyelő és szerkesztő GUI | P0 | M2 | Kétoszlopos szerkesztés, időzítésjavítás és élő agentállapot OAuth nélkül |
 | M3 — történet- és karakterkontextus | P0 | M2 | Tartós kontextussal és glosszáriummal fordított jelenetek |
 | M7b — kontextus- és felülvizsgálati GUI | P0 | M7a, M3 | Kontextus/glosszárium javítása, érintett fordítások követése |
-| M4 — teljes epizód és folytatás | P0 | M3, M7a, M7b | Joe által végigkövethető és javítható agentes epizódfordítás |
+| M4 — teljes évad, filmgyűjtemény és folytatás | P0 | M3, M7a, M7b | Önállóan végigvihető, felügyelhető fordítás a felvételtől az ellenőrzött letöltésig |
+| M4.1 — független lektorálás | Elkészült | M4 | Ellenőrzött második olvasat, magyar nyelvi jelzések, tördelés, összehasonlítás |
 | Következő bővítés kiválasztása | Döntési pont | M4 és a közös GUI pilotja | OAuth, képkockák és STT aktuális hasznának összevetése |
 | M5 — OAuth megvalósíthatósági próbák | Későbbi, sorrend nyitott | Döntési pont után, ha az OAuth következik | Külön valós Codex- és SuperGrok-modellhívás eredménye |
 | M6 — önálló OAuth-fordítás | Későbbi, sorrend nyitott | M5 adott providerének sikere | Beépített providerek ugyanazzal a csomagszerződéssel, GUI-s kapcsolati nézettel |
@@ -343,18 +348,20 @@ Kilépési feltétel: a kijelölt név-/terminológia-/megszólítási esetek k�
 
 ### M4 — teljes epizód, megszakítás és használati pilot
 
-Feladatok:
+Az eredeti epizódszintű feltételek megmaradnak. Az [M4-01–28 feladatlista](season-workflow-tasks.hu.md) az évadokkal és filmgyűjteményekkel együtt kezeli őket. A közös átvétel része a segédprogram nélküli teljes futás, a megszakítás utáni folytatás, a felügyelt szerkesztés és a ténylegesen letöltött fájlok visszaellenőrzése.
 
-- [ ] Csomagonkénti tartós mentés, munkafolytatás, visszakereshető problémák és változáselőzmény.
-- [ ] Megszakítási próbák import, kontextusmentés, beküldés és export közben; sértetlen utolsó kész állapot.
-- [ ] Munkatérmentés és visszaállítás ellenőrzése; a projektcsomag tartalmazza a forrást és tartós állapotot, de ne tartalmazzon OAuth-/API-titkokat.
-- [ ] Teljes epizód agentes feldolgozása; csak a még szükséges csomagok visszaadása újraindítás után.
-- [ ] Joe a GUI-ban kövesse a feldolgozást és javítson forrás-/célszöveget vagy időzítést; a dolgozó agent friss módosítást ne írhasson felül.
-- [ ] A maradó kérdéses sorok rendezése; hiány esetén részleges állapot, külön kérhető részleges export.
-- [ ] CLI/API/GUI váltás és GUI nélküli visszanyitás is; másik, engedélyezetten hozzáférő agent a tartós projektadatból tudjon folytatni.
-- [ ] Mérni a szükséges kézi parancsokat, újrapróbálásokat, duplikált munkát és a kontextus betöltésének mennyiségét; ezek alapján egyszerűsíteni a skillt.
+| Korábbi epizódszintű követelmény | Kapcsolódó feladatok |
+|---|---|
+| Tartós mentés, folytatás, problémák és előzmények visszakeresése | M4-02–03, M4-09, M4-19–20 |
+| Megszakítás import, kontextusmentés, beküldés és export közben | M4-06, M4-09, M4-14, M4-22–23, M4-27 |
+| Munkatér mentése és visszaállítása az eredeti forrással, hozzáférési titkok nélkül | M4-03, M4-27 |
+| Újraindításkor csak a még szükséges fordítási munka visszaadása | M4-07–09, M4-14 |
+| Élő követés, kézi forrás-, cél- és időjavítás védelme | M4-10, M4-20, M4-28 |
+| Kérdéses sorok rendezése, külön kérhető részleges export | M4-19–22, M4-24 |
+| CLI, API és GUI közötti váltás, felület nélküli folytatás másik jogosult agenttel | M4-01–03, M4-09, M4-26–28 |
+| Kézi lépések, újrapróbálás, ismételt munka és kontextusmennyiség mérése, a skill egyszerűsítése | M4-25–26 |
 
-Kilépési feltétel: egy teljes epizód végigmegy; az export 0 elveszett bejegyzést és 0 nem kért időbélyegváltozást mutat, miközben Joe kért időzítésjavításai megjelennek. Megszakítás után nincs kész fordítások elvesztése vagy ismételt beküldés miatti duplikáció. A GUI munkajelzései frissek vagy egyértelműen elavultnak jelöltek; a kézi javítások az agent visszatérése után is megmaradnak. A technikailag kész és a nyelvileg még kérdéses részek látszanak. A felfedezhetőségi próba újrafuttatása és a visszanyitás eredménye dokumentált.
+A [közös átvételi terv](season-workflow-tasks.hu.md) szerint a technikai elkészültség, a fennmaradó nyelvi kérdések és a letölthető fájlok állapota külön látszik. Az exportban minden jelzés megmarad, és csak a jóváhagyott időpontváltozások jelenhetnek meg. A friss munkamenetből végzett felfedezési próbát, a megszakítás utáni visszanyitást és a tulajdonos javításainak megőrzését dokumentálni kell.
 
 ### M5 — Codex és SuperGrok OAuth megvalósíthatósági próbák
 

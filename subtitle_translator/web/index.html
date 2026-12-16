@@ -13,10 +13,18 @@
   <a class="skip-link" href="#source-editor">Ugrás a szerkesztőhöz</a>
   <div class="app-shell">
     <aside class="sidebar" aria-label="Projektek">
+      <button class="icon-button" id="sidebar-close" aria-label="Projektmenü bezárása">×</button>
       <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M5 7h26v19H20l-7 5v-5H5z"/><path d="M11 14h14M11 19h9"/></svg><div>Subtitle Assistant<small>FELIRATMŰHELY</small></div></div>
       <button id="import-open" class="new-project"><span aria-hidden="true">＋</span> Felirat megnyitása</button>
-      <div class="sidebar-heading"><h2>Projektek</h2><button id="refresh-projects" class="icon-button" title="Projektlista frissítése" aria-label="Projektlista frissítése">↻</button></div>
+      <div class="sidebar-heading">
+        <h2>Projektek</h2>
+        <button id="library-new" class="icon-button" title="Új projekt, film vagy sorozat" aria-label="Új projekt, film vagy sorozat" disabled>＋</button>
+        <button id="refresh-projects" class="icon-button" title="Projektlista frissítése" aria-label="Projektlista frissítése">↻</button>
+      </div>
       <nav id="project-list" aria-label="Projektválasztás"><p class="sidebar-note">Projektek betöltése…</p></nav>
+      <button id="season-open" class="library-link" disabled><strong>Keresés és ellenőrzés</strong><small id="season-summary">Futás és letöltések</small></button>
+      <button id="queue-open" class="library-link" disabled><strong>Fordítási sor</strong><small id="queue-summary"></small></button>
+      <button id="trash-open" class="library-link" disabled>Lomtár <span id="trash-count"></span></button>
       <div class="sidebar-bottom"><p id="draft-count" hidden></p><span class="workspace-label">HELYI MUNKATÉR</span><strong id="workspace-name">Kapcsolódás…</strong><span id="workspace-path" class="workspace-path"></span><button id="help-open" class="sidebar-help">Használat és billentyűk <span aria-hidden="true">↗</span></button></div>
     </aside>
     <div class="workspace">
@@ -116,11 +124,89 @@
       </main>
     </div>
   </div>
-  <dialog id="import-dialog" class="import-dialog"><form id="import-form"><div class="dialog-heading"><div><p class="eyebrow">ÚJ PROJEKT</p><h2>Felirat megnyitása</h2></div><button type="button" class="icon-button" data-close="import-dialog" aria-label="Import bezárása">×</button></div><p class="dialog-intro">Válassz egy SRT-fájlt. Az eredeti külön megmarad, a javításokat a projekt tárolja.</p><label class="file-picker">Forrásfelirat<input id="import-file" type="file" accept=".srt,application/x-subrip,text/plain" required><small id="upload-limit">SRT-fájl</small></label><label>Projekt neve<input id="import-name" type="text" maxlength="180" required></label><div class="form-columns"><label>Forrásnyelv<input id="import-source" value="en" maxlength="32" required></label><label>Célnyelv<input id="import-target" value="hu" maxlength="32" required></label></div><label>Karakterkódolás<select id="import-encoding"><option value="">UTF-8 / automatikus</option><option value="cp1250">Közép-európai Windows (1250)</option><option value="cp1252">Nyugat-európai Windows (1252)</option><option value="iso-8859-2">Közép-európai Latin-2</option></select></label><p id="import-error" class="form-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="button" data-close="import-dialog">Mégse</button><button id="import-submit" class="button primary" type="submit">Projekt létrehozása</button></div></form></dialog>
+  <dialog id="import-dialog" class="import-dialog library-dialog" aria-labelledby="import-title">
+    <form id="import-form">
+      <div class="dialog-heading">
+        <div><p class="eyebrow">ÚJ FELIRATOK</p><h2 id="import-title">Felirat megnyitása</h2></div>
+        <button type="button" class="icon-button" data-close="import-dialog" aria-label="Import bezárása">×</button>
+      </div>
+      <p class="dialog-intro">Egyszerre több SRT-fájlt is választhatsz. Az eredetik megmaradnak, a javításokat a munkatérben mentjük.</p>
+      <div class="form-columns">
+        <label class="file-picker">Forrásfeliratok<input id="import-file" type="file" accept=".srt,application/x-subrip,text/plain" multiple><small id="upload-limit">SRT-fájl</small></label>
+        <label class="file-picker">Teljes mappa<input id="import-folder" type="file" webkitdirectory multiple><small>Csak az SRT-fájlokat nyitjuk meg.</small></label>
+      </div>
+      <div class="import-placement">
+        <label>Besorolás<select id="import-destination"></select></label>
+        <button type="button" class="button" id="import-create">＋ Új csoport</button>
+      </div>
+      <label id="import-single">Felirat neve<input id="import-name" type="text" maxlength="240" required></label>
+      <div class="form-columns" id="import-group" hidden>
+        <label>Csoport címe<input id="import-title-value" maxlength="240" required disabled></label>
+        <div class="form-columns" id="import-season-fields">
+          <label>Évad<input id="import-season" type="number" min="0" max="99999" value="1" required disabled></label>
+          <label>Várt részek<input id="import-count" type="number" min="1" max="99999" placeholder="Ismeretlen"></label>
+        </div>
+      </div>
+      <div class="form-columns">
+        <label>Forrásnyelv<input id="import-source" value="en" maxlength="32" required></label>
+        <label>Célnyelv<input id="import-target" value="hu" maxlength="32" required></label>
+      </div>
+      <label>Karakterkódolás<select id="import-encoding"><option value="">UTF-8 / automatikus</option><option value="cp1250">Közép-európai Windows (1250)</option><option value="cp1252">Nyugat-európai Windows (1252)</option><option value="iso-8859-2">Közép-európai Latin-2</option></select></label>
+      <div id="import-preview" hidden></div>
+      <label class="queue-choice" id="import-queue-choice" hidden><input id="import-queue" type="checkbox">A felvétellel együtt indítsa el a fordítási sort a megadott sorrendben. Külső agent szükséges.</label>
+      <p id="import-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <p id="import-progress" class="library-note" role="status" hidden></p>
+        <button type="button" class="button" data-close="import-dialog">Mégse</button>
+        <button id="import-submit" class="button primary" type="submit">Megnyitás</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="season-dialog" class="import-dialog library-dialog" aria-labelledby="season-title">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">PROJEKTKÖNYVTÁR</p><h2 id="season-title">Keresés és ellenőrzés</h2></div>
+      <button type="button" class="icon-button" data-close="season-dialog" aria-label="Nézet bezárása">×</button>
+    </div>
+    <label>Kijelölés<select id="season-scope"></select></label>
+    <nav class="context-nav" aria-label="Kijelölés műveletei">
+      <button data-view="delivery">Futás és letöltések</button>
+      <button data-view="search">Kétnyelvű kereső</button>
+      <button data-view="report">Ellenőrzési lista</button>
+      <button data-view="corrections">Javítások <span id="correction-count"></span></button>
+    </nav>
+    <p id="season-error" class="form-error" role="alert" hidden></p>
+    <p id="season-message" class="library-note" role="status"></p>
+    <section id="season-body"></section>
+  </dialog>
+  <dialog id="review-dialog" class="import-dialog library-dialog" aria-labelledby="review-title">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">MENTÉS ELŐTT</p><h2 id="review-title">A változtatás hatása</h2></div>
+      <button type="button" class="icon-button" data-close="review-dialog" aria-label="Előnézet bezárása">×</button>
+    </div>
+    <div id="review-body"></div>
+    <p id="review-error" class="form-error" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" class="button" data-close="review-dialog">Vissza</button>
+      <button type="button" class="button primary" id="review-commit">Módosítás mentése</button>
+    </div>
+  </dialog>
+  <dialog id="library-dialog" class="import-dialog library-dialog" aria-labelledby="library-title">
+    <div class="dialog-heading">
+      <div><p class="eyebrow">PROJEKTKÖNYVTÁR</p><h2 id="library-title"></h2></div>
+      <button type="button" class="icon-button" data-close="library-dialog" aria-label="Ablak bezárása">×</button>
+    </div>
+    <form id="library-form">
+      <div id="library-content"></div>
+      <p id="library-error" class="form-error" role="alert" hidden></p>
+      <div class="dialog-actions" id="library-actions"></div>
+    </form>
+  </dialog>
   <dialog id="history-dialog" class="history-dialog"><div class="dialog-heading"><div><p class="eyebrow">MENTETT VÁLTOZATOK</p><h2 id="history-title">Bejegyzés előzményei</h2></div><button class="icon-button" data-close="history-dialog" aria-label="Előzmények bezárása">×</button></div><p class="dialog-intro">A visszaállítás új változatot ment. A korábbi előzmények megmaradnak.</p><div id="history-list"></div></dialog>
   <dialog id="draft-export-dialog" class="help-dialog" aria-labelledby="draft-confirm-title" aria-describedby="draft-confirm-count draft-confirm-markers draft-confirm-report"><form method="dialog"><div class="dialog-heading"><div><p class="eyebrow">MUNKAVÁLTOZAT · DRAFT</p><h2 id="draft-confirm-title">Jelölt munkaváltozat letöltése</h2></div><button type="submit" class="icon-button" value="cancel" aria-label="Letöltés megszakítása">×</button></div><p id="draft-confirm-count"></p><p id="draft-confirm-issue" hidden></p><p id="draft-confirm-markers">Ez még nem végleges fordítás. Az érintett feliratokban az [ELLENŐRIZENDŐ], [ELAVULT FORDÍTÁS] vagy [NINCS FORDÍTÁS] jelölés fog megjelenni. A letöltés nem jelöli átnézettnek a bejegyzéseket.</p><p id="draft-confirm-report">Az SRT mellé külön letölthető ellenőrzési lista készül a javítandó bejegyzésekről. A munkaváltozat és a lista a munkatérben is megmarad.</p><div class="dialog-actions"><button type="submit" class="button" value="cancel" autofocus>Mégse</button><button type="submit" class="button primary" value="download">DRAFT letöltése</button></div></form></dialog>
   <dialog id="help-dialog" class="help-dialog">
     <div class="dialog-heading"><h2>A te javításod marad az első.</h2><button class="icon-button" data-close="help-dialog" aria-label="Súgó bezárása">×</button></div>
+    <p>A <strong>Projektek</strong> melletti ＋ jellel gyűjteményt, sorozatot vagy filmet hozhatsz létre. A név melletti <strong>…</strong> gombbal módosíthatod a besorolást és a sorrendet, hozzáadhatsz évadot, vagy megadhatod a közös kontextust. Egy meglévő feliratot a saját menüjében sorolhatsz filmhez vagy epizódhoz.</p>
+    <p>A <strong>Fordítási sor</strong> a kijelölt feliratok könyvtári sorrendjét követi. A sor szüneteltetése az összes hátralévő részt érinti. A felirat szerkesztőjében csak az adott felirat munkáját vezérled.</p>
     <p>Kattints a forrásra vagy a fordításra a megfelelő mező szerkesztéséhez. A sorszámra kattintva csak kijelölöd a sort. A szerkesztőben az időzítést is javíthatod.</p>
     <p>A <strong>Kontextus és glosszárium</strong> alatt módosíthatod például a megszólítást vagy egy név írását. Mentés után nézd át az érintett sorokat. A célzott újrafordítás teljes fordítási egységeket készít elő egy külső agentnek. Az eredményt a <strong>Javaslatok</strong> alatt vetheted össze a mentett szöveggel. A védett fordítás cseréjéhez külön megerősítés kell.</p>
     <p>A kézi fordítás alapból védett. A forrás vagy az időzítés módosítása után a régi fordítás ellenőrizendő. Ha közben az agent is ugyanazt a bejegyzést módosítja, a felület megőrzi a mentetlen szövegedet és választást kér.</p>

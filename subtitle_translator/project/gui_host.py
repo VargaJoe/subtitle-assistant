@@ -241,7 +241,7 @@ def _private_launch_file(root, payload):
 def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browser=False):
     """Attach or start a detached local API, then privately open a launch ticket."""
     from .http_api import (_check_previous, _loopback_host, _read_registration,
-                           _request, _workspace_lock)
+                           _request, _workspace_lock, probe_api)
     host = _loopback_host(host)
     if type(port) is not int or not 0 <= port <= 65535:
         raise ProjectError("invalid_port", "port must be an integer between 0 and 65535")
@@ -311,6 +311,7 @@ def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browse
                 child.terminate()
                 raise ProjectError("gui_start_timeout", "Local API did not become ready within ten seconds")
             started = True
+        probe_api(root, expected_instance=registration["instance_id"])
         result = _request(registration, "/api/v1/ui-launch", {}, timeout=3)
         if not result.get("ok"):
             raise ProjectError("gui_unavailable", "Registered API does not support browser launch", {"code": result.get("error", {}).get("code")})
@@ -319,8 +320,8 @@ def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browse
         if not isinstance(url, str) or not url.startswith(expected) or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", url[len(expected):]):
             raise ProjectError("invalid_api_response", "Local API returned an invalid browser launch")
         _private_launch_file(root, {"launch_url": url, "instance_id": registration["instance_id"]})
-        if not no_browser:
-            webbrowser.open(url)
+        if not no_browser and not webbrowser.open(url):
+            raise ProjectError("browser_unavailable", "Local server is ready. Set a default browser and launch again.")
         return {"state": "ready", "ui_url": registration["endpoint"] + "/ui/",
                 "launch_file": str(root / LAUNCH_FILE), "server_started": started,
                 "workspace": str(root), "api_version": API_VERSION}
