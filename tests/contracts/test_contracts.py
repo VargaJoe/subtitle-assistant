@@ -48,14 +48,16 @@ class ContractTests(unittest.TestCase):
     def test_workflow_contract_on_real_envelopes(self):
         import uuid
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            # Match serve_api's canonical root even when TEMP uses a Windows 8.3 alias.
+            root = Path(tmp).resolve()
             (root / "Demo.S01E01.en.srt").write_text("1\n00:00:01,000 --> 00:00:03,000\nSunny.\n")
             service = ProjectService(root/"workspace")
 
-            def call(operation, **args):
+            def call(operation, *, expect_success=True, **args):
                 validator("OperationRequest").validate(dict(operation=operation, arguments=args))
                 result = _dispatch(service, operation, args, root)
                 validator("Success" if result["ok"] else "Failure").validate(result)
+                self.assertEqual(result["ok"], expect_success, (operation, result.get("error")))
                 if "request_id" in args:
                     self.assertEqual(result["request_id"], args["request_id"])
                 return result
@@ -68,8 +70,8 @@ class ContractTests(unittest.TestCase):
             self.assertTrue(call("workflow.analyze", ticket=state["ticket"], part=1,
                                  scenes=[dict(start=1, value="Sunshine.")])["ok"])
             batch = call("workflow.resume", ticket=state["ticket"], story="A sunny day.")["data"]["batch_id"]
-            self.assertFalse(call("workflow.draft", request_id=str(uuid.uuid4()), batch_id=batch,
-                                  part=1, answer="2 Nap.")["ok"])
+            call("workflow.draft", expect_success=False, request_id=str(uuid.uuid4()),
+                 batch_id=batch, part=1, answer="2 Nap.")
             self.assertTrue(call("workflow.draft", batch_id=batch, part=1, answer="1 Napsütés.")["ok"])
             self.assertTrue(call("workflow.resume", batch_id=batch, reviewed=True)["data"]["zip_ready"])
             self.assertTrue(call("workflow.verify", folder=tmp)["data"]["verified"])
@@ -140,7 +142,7 @@ class ContractTests(unittest.TestCase):
         location = ROOT / ".local" / "contract-tests"
         location.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=location) as directory:
-            path = Path(directory)
+            path = Path(directory).resolve()
             service = ProjectService(path / "workspace")
 
             def invoke(operation, result_type, **arguments):
