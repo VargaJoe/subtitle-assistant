@@ -34,6 +34,14 @@ A munkatérben egyszerre egy sor használható. A fordítást a csatlakozó kül
 - Ha a sor ellenőrzésre vár, nyisd meg az aktuális feliratot. Oldd fel a kérdéses helyeket kézi javítással vagy célzott javaslatokkal. A külön leállított felirat munkáját a saját vezérlőivel indíthatod újra.
 - A **Sor leállítása** feloldja a sorrendi korlátozást. A külső agent munkáját és a felirat saját munkamenetét külön tudod leállítani.
 
+## Lektorálás és közös letöltés
+
+A fordítási sor a sorrendet kezeli. A teljes futás emellett az elemzést,
+a fordítást, a választható független lektorálást és az aktuális letöltéseket
+is követi. A **Keresés és ellenőrzés** nézet **Futás és letöltések** lapján
+a meglévő sorral is indíthatsz futást. A [részletes útmutató](gui-preview.md#független-lektorálás-és-letöltés)
+megmutatja, mikor kérhetsz második olvasatot, és hogyan készül a közös ZIP.
+
 ## Törlés és felbontás
 
 A **Lomtárba helyezés** elrejti a kiválasztott elemet és a tartalmát. A **Lomtár → Visszaállítás** visszahozza a csoportot. Egyenként korábban törölt feliratok külön állíthatók vissza. Aktív sorban szereplő felirat törlése előtt állítsd le a sort.
@@ -60,4 +68,4 @@ python -S -m subtitle_translator.tool library edit --workspace $work --request $
 python -S -m subtitle_translator.tool library get --workspace $work --json
 ```
 
-Minden további módosításhoz külön mentett kérés és friss könyvtárrevízió tartozik. A sor indításakor az `action` értéke `queue`, a `project_ids` a kijelölt feliratok azonosítóit tartalmazza a kívánt sorrendben. A `library.get` válaszában a `queue.current_project_id` jelöli a következő feliratot. Az [agentes munkafolyamat](agent-tool-workflow.md) szerint a saját `job.status` és az esetleges `batch.get` ellenőrzése után dolgozz rajta. Minden beküldés után olvasd újra a sort. Az egyes részeket külön ellenőrizd és külön fájlba exportáld.
+Minden további módosításhoz külön mentett kérés és friss könyvtárrevízió tartozik. A sor indításakor az `action` értéke `queue`, a `project_ids` a kijelölt feliratok azonosítóit tartalmazza a kívánt sorrendben. A `library.get` válaszában a `queue.current_project_id` jelöli a következő feliratot. A teljes évad vagy gyűjtemény feldolgozásához az [agentes munkafolyamat](workflow-m4.md) szerint indítsd el vagy folytasd a futást. A `workflow.status` mutatja a következő lépést, a `workflow.verify` ellenőrzi a kész csomagot.

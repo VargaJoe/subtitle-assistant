@@ -289,5 +289,6 @@ The export does not mark anything reviewed or change the saved project.
 `target` remains the fully reviewed final export. Structural SRT corruption
 still blocks either variant. Use exact request IDs/receipts for draft retries too.
 
-The [early supervised GUI](gui-preview.md) is available. Persistent story/character
-memory, provider OAuth, frames and STT remain later milestones.
+The [supervised editor](gui-preview.md) shares context and proposals with the agent.
+Try the [Hungarian walkthrough](gui-tutorial.hu.md) with a local demo agent.
+Provider OAuth, frames and STT remain later milestones.

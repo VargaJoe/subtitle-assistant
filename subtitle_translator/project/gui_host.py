@@ -320,8 +320,8 @@ def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browse
         if not isinstance(url, str) or not url.startswith(expected) or not re.fullmatch(r"[A-Za-z0-9_-]{32,100}", url[len(expected):]):
             raise ProjectError("invalid_api_response", "Local API returned an invalid browser launch")
         _private_launch_file(root, {"launch_url": url, "instance_id": registration["instance_id"]})
-        if not no_browser:
-            webbrowser.open(url)
+        if not no_browser and not webbrowser.open(url):
+            raise ProjectError("browser_unavailable", "Local server is ready. Set a default browser and launch again.")
         return {"state": "ready", "ui_url": registration["endpoint"] + "/ui/",
                 "launch_file": str(root / LAUNCH_FILE), "server_started": started,
                 "workspace": str(root), "api_version": API_VERSION}

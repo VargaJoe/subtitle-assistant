@@ -1,18 +1,26 @@
 # Feliratműhely — felügyelt szerkesztés és kontextus
 
-Az M7a és M7b felülete a közös helyi projektet kezeli. A mentések ugyanazt a
-revíziós API-t használják, mint az agent. Nincs külön modellbelépés vagy MCP.
-Joe az M7a fő kézi próbáját visszaigazolta. Az M7b technikai próbája és
-[nyitott használati elfogadása](m3-m7b-pilot.md) külön követhető.
+Első alkalommal kövesd a [Felhőposta gyakorlati útmutatót](gui-tutorial.hu.md).
+A mellékelt SRT-vel és a helyi demóval a teljes folyamatot kipróbálhatod.
+
+Az M4.1 szerkesztője és a külső agent ugyanazokat a mentett adatokat látja
+az 1.5-ös helyi API-n keresztül. Kézzel azonnal szerkeszthetsz. Automatikus
+fordításhoz a munkatérhez hozzáférő agentet külön kell felkérned.
 
 ## Megnyitás és munkatér
 
-A repository gyökeréből az indító elindítja vagy eléri a helyi kiszolgálót,
-és megnyitja a böngészőt:
+A kicsomagolt projektet írható mappába tedd. Python 3.10 vagy újabb és
+egy böngésző szükséges. Windows alatt kattints duplán a
+[Start-SubtitleAssistant.cmd](../Start-SubtitleAssistant.cmd) fájlra.
+PowerShellben a projekt gyökérmappájából is indíthatod.
 
 ```powershell
 .\Start-SubtitleAssistant.cmd
 ```
+
+Linuxon és macOS-en ugyanitt a `python3 -S -m subtitle_translator.tool gui`
+parancsot használd. A kiszolgáló a saját gépeden fut, és az alapértelmezett
+böngésződben nyitja meg a Feliratműhelyt. A Windows-indító ablaka bezárulhat.
 
 Az alapmunkatér `.local/subtitle-assistant`. Új próbához válassz új mappát.
 
@@ -20,9 +28,24 @@ Az alapmunkatér `.local/subtitle-assistant`. Új próbához válassz új mappá
 .\Start-SubtitleAssistant.cmd --workspace ".local\context-sandbox"
 ```
 
-A munkatér útvonala az oldalsáv alján látszik. Az adatok ebben a könyvtárban,
-`workspace.sqlite3` adatbázisban maradnak; másik munkatér megnyitása másik
-projektlistát mutat. A böngésző URL-je önmagában nem indítja el a kiszolgálót.
+A munkatér útvonala az oldalsáv alján látszik. A mentéseket a munkatér
+`workspace.sqlite3` adatbázisa őrzi. Másik munkatérhez másik projektlista
+tartozik. A program mappájának törlése előtt gondoskodj a munkatér mentéséről.
+
+### Ha nem nyílik meg a szerkesztő
+
+- **A Windows nem találja a Pythont.** Az indító először a `py -3`, majd
+  a `python` parancsot próbálja. Ellenőrizd a verziót a `py -3 --version` vagy
+  a `python --version` paranccsal. Telepítés után új terminált nyiss.
+- **A böngésző üres vagy belépést kér.** Állíts be alapértelmezett böngészőt,
+  majd futtasd újra az indítót. A könyvjelzőből hiányozhat az egyszeri
+  belépés. Az indító ugyanahhoz a futó munkatérhez új belépést kér.
+- **A kiszolgáló nem indul.** Ellenőrizd a mappa írhatóságát és a munkatér
+  `gui-api.stderr.log` fájlját. Ha elérhető a Python, a projekt gyökeréből
+  a `python -S -m subtitle_translator.tool doctor --json` paranccsal kérhetsz
+  állapotjelentést. Másik munkatérnél add meg a `--workspace` kapcsolót is.
+
+### Saját vagy korábbi projektek
 
 A [projektkönyvtárban](project-library.hu.md) a **＋** gombbal hozhatsz létre
 filmet, sorozatot vagy gyűjteményt. A **…** menüben átnevezhetsz, áthelyezhetsz
@@ -39,6 +62,41 @@ a régi folyamatot kell leállítani a mentések befejezése után.
 2. Vedd fel a kijelölést a kívánt sorrendben. Az [agent](workflow-m4.md) a közös munkatérben végzi a fordítást. Amíg nem csatlakozik, a felület várakozik. A sor szüneteltetése az összes kijelölt részre hat. Az egyedi munka külön vezérelhető.
 3. A **Keresés és ellenőrzés** nézetben mindkét nyelven kereshetsz. A találatról a pontos jelzéshez ugorhatsz. A közös szabály és a javítások mentése előtt nézd át a hatásukat, majd válaszd a **Módosítás mentése** gombot. A védett célszövegre javaslat érkezhet. A ragozott névalak felvétele külön döntés az egyszeri elfogadástól.
 4. A **Futás és letöltések** nézet külön mutatja a kész fordításokat, az ellenőrzött fájlokat és a ZIP-et. Utólagos javításkor a szükséges fájlokat újra elő kell állítani. A ZIP csak kész SRT-ket tartalmaz. Mellette olvasható és gépi jelentés is elérhető. A jelölt munkaváltozat külön marad.
+
+## Hogyan adjam át a munkát az agentnek?
+
+Az agentnek el kell érnie a projekt fájljait és a kiválasztott munkateret.
+A **Keresés és ellenőrzés** nézetben nyisd meg a **Futás és letöltések**
+lapot, ellenőrizd a kijelölést, és indítsd el a futást a kijelöléssel vagy a
+meglévő sorral. Ha külön lektort szeretnél, indítás előtt jelöld be a
+**Független lektorálás a letöltés előtt** lehetőséget.
+
+Az alábbi mintában az útvonalat cseréld a sajátodra, és pontosítsd a nyelvpárt.
+A munkatérben lévő belépési fájlokat és a böngészőcímet tartsd meg magadnak.
+
+> A Subtitle Assistantban a „D:\Feliratok\Évad” munkatér már elindított
+> futását folytasd az alkalmazás saját eszközével. Ellenőrizd a kijelölést,
+> készítsd el a közös kontextust és a jeleneteket, majd fordítsd a részeket
+> sorrendben angolról magyarra. Őrizd meg az időzítést és a védett javításokat.
+> Ha kértem lektorálást, külön agent ellenőrizze a teljes fordítást.
+> Ellenőrizd a kész SRT-ket és a ZIP-et, és jelezd, ha bármi nyitva maradt.
+
+A **Várakozik** állapotnál ellenőrizd, hogy az agent ugyanazzal a munkatérrel
+dolgozik-e. Megszakításkor a meglévő futást folytasd. A [műveleti útmutató](workflow-m4.md)
+leírja az állapot lekérdezését és a korábban mentett munka ellenőrzését.
+
+## Független lektorálás és letöltés
+
+1. Már elindított fordításnál válaszd ki ugyanazokat a feliratokat azonos
+   sorrendben. A **Független lektorálás kérése** a teljes futásra érvényes.
+2. A lektor összeveti a forrást a fordítással. A **Lektori javítások**
+   alatt a régi és az új szöveget, az időpontot és az indokot is látod.
+   A védett kézi javítások megmaradnak. A végleges letöltéshez a lektornak
+   az aktuális változatot végig kell ellenőriznie.
+3. A **Futás és letöltések** lapon ellenőrizd a kész fájlok számát, majd
+   válaszd a **ZIP készítése és letöltése** vagy a **ZIP letöltése** gombot.
+   A jelentéseket külön töltsd le. Egy későbbi javítás után az érintett
+   feliratot újra kell ellenőrizni, és friss ZIP kell.
 
 ## Egy megszólítás javítása
 
@@ -73,7 +131,7 @@ külön kezeli a két projekt. A **Kérdések** jelzi, ha egy lefordított egys�
 az elfogadott alakok egyikét sem találja. Ilyenkor ellenőrizd a ragozást.
 A helyes változatot felveheted az alakok közé, vagy kézzel átnézheted az egységet.
 
-## Mit jelent a Cody név?
+## Mit jelent az agent neve?
 
 Az agent munkajelzésben küldi az `agent_label` címkét, mentéseknél az `actor`
 mezőt. A felület ezt a projektben rögzített nevet mutatja. A címke önmagában

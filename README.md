@@ -1,33 +1,91 @@
 # Subtitle Assistant
 
-## Agent-operated subtitle tool (M3 and M7b)
+[Magyar](README.hu.md) · [Editor guide (HU)](docs/gui-preview.md) · [Agent workflow](docs/workflow-m4.md)
 
-Persistent projects, grouped external-agent translation, protected manual edits
-and timing-safe export work with Python 3.10+, without an app-side model login:
+Translate a single SRT, a TV season or a collection of films. The browser editor
+(**Feliratműhely**, currently in Hungarian), CLI and external agent share one
+local workspace. You can edit manually, supervise an agent or request a second
+agent's bilingual review before downloading the results.
+
+## Open the editor
+
+1. Extract the repository into a writable folder. Install [Python 3.10 or newer](https://www.python.org/downloads/) and a browser. On Windows enable the Python launcher or add Python to PATH.
+2. **Windows users can double-click [Start-SubtitleAssistant.cmd](Start-SubtitleAssistant.cmd).** The console may close once the server starts. On Linux and macOS run `python3 -S -m subtitle_translator.tool gui` from the repository root.
+3. Choose **Felirat megnyitása** (open subtitle), pick an SRT, check the language pair and encoding and click **Projekt létrehozása** (create project). Click a cue's target text to start editing.
+
+The editor and demo use Python's standard library. You can skip Docker,
+`requirements.txt`, model downloads and API keys. **Automatic translation needs
+an external agent.** Starting the app or queuing subtitles leaves them waiting
+until an agent picks up the work.
+
+**Reopen and stop.** Run the same launcher again to reopen saved projects in
+`.local/subtitle-assistant`. Save edits and use **Bezárás** to stop the local
+server. Closing the tab alone leaves it running. To use another workspace,
+run the following from the repository root in PowerShell.
 
 ```powershell
-python -S -m subtitle_translator.tool capabilities --json
-python -S -m subtitle_translator.tool project import --input "episode.eng.srt" --source en --target hu --json
-python -S -m subtitle_translator.tool project status --project "<returned-project-id>" --json
-python -S -m subtitle_translator.tool entry list --project "<returned-project-id>" --limit 50 --json
-python -S -m subtitle_translator.tool project export --project "<returned-project-id>" --output "episode.source.srt" --json
+.\Start-SubtitleAssistant.cmd --workspace ".local\my season"
 ```
 
-The original bytes are archived in SQLite. The agent translates whole units and
-maps results to fixed timed cue IDs; display wrapping never shifts cue anchors.
-Use the [repo skill](skills/subtitle-assistant/SKILL.md) and
-[CLI/HTTP workflow](docs/agent-tool-workflow.md). The local API discovers its own
-credentials without an account or MCP registration. See the
-[contract](docs/tool-v1-contract.md), [M2 pilot](docs/m2-agent-pilot.md) and
-[development plan](docs/tool-first-development-plan.md). The [supervised editor](docs/gui-preview.md)
-shares versioned story, scene and glossary decisions with the agent. Review a proposed
-translation against the saved wording before accepting it. See the [context pilot](docs/m3-m7b-pilot.md).
-The [project library](docs/project-library.hu.md) groups films and seasons,
-shares context across matching language pairs and queues subtitles for an external agent.
-Existing workspaces need an explicit backed-up migration to schema 5. See the [complete season and collection workflow](docs/workflow-m4.md). OAuth remains separate. Partial wording can
-be saved and downloaded as a confirmed, visibly marked `draft`, with a separate
-review list for video testing. The legacy provider
-workflow below is retained separately.
+If the browser stays closed, set a default browser and rerun the launcher
+from a terminal to see any errors. A saved browser address alone cannot open
+a fresh session. Keep the workspace private, including its launch and connection
+files. For an older workspace, stop old clients and use **Munkatér frissítése**
+to upgrade to schema 5 with a verified backup.
+
+## Try it without an agent
+
+Follow the [Hungarian Felhőposta walkthrough](docs/gui-tutorial.hu.md) with
+the [eight-cue practice subtitle](examples/cloud-mail/cloud-mail.en.srt).
+A local demo sends preset translations in a fresh workspace. Keep the terminal
+open and press Enter when prompted. On Windows run the following in PowerShell.
+
+```powershell
+.\Start-SubtitleAssistant.cmd --demo
+```
+
+On Linux and macOS run `python3 -S examples/cloud-mail/demo.py`.
+
+## From import to delivery
+
+| Task | Where to start |
+| --- | --- |
+| Rename, edit, move, trash and restore a project | **…** in the [project library](docs/project-library.hu.md) |
+| Group films, alternate cuts and episodes, share language rules and set processing order | [Collections and seasons](docs/workflow-m4.md#select-the-input) |
+| Edit text and timing, protect manual changes, inspect history, pause and resume | [Editor guide](docs/gui-preview.md) |
+| Record scenes, glossary and forms of address, compare targeted translation proposals | [Context and proposals](docs/agent-tool-workflow.md#context-and-proposals) |
+| Search across subtitles, preview the impact of corrections, request independent review | **Keresés és ellenőrzés** → **Futás és letöltések** · [Proofreading](docs/workflow-m4.md#independent-proofreading) |
+
+Keep the original, export an edited source or download a marked draft with a
+review list while work is in progress. Completed projects support individual
+target SRTs and a checked collection ZIP with separate reports. See the
+[20-episode trial](docs/m41-acceptance.hu.md) for readability results.
+Video alignment still needs a separate check.
+
+## Connect an agent or develop locally
+
+M4.1 · API 1.5 · workspace schema 5. Give the agent the **absolute workspace path**
+shown in the sidebar, the selected projects and the target language. Ask it to
+follow the [skill](skills/subtitle-assistant/SKILL.md) and [season workflow](docs/workflow-m4.md)
+through verification. If proofreading is enabled, assign a separate reviewer.
+Keep credentials and launch URLs out of prompts.
+
+```powershell
+python -S -m subtitle_translator.tool doctor --json
+python -S -m subtitle_translator.tool capabilities --json
+python -S -m unittest discover -s tests/tool -q
+```
+
+[CLI and local HTTP examples](docs/agent-tool-workflow.md) · [API contract](docs/tool-v1-contract.md) · [Development plan](docs/tool-first-development-plan.md)
+
+## Optional standalone translation backends
+
+The instructions below apply to the older `main.py` command. Its model packages
+and provider configuration are separate from the editor. Gemini sends submitted
+content to an external service.
+
+<details>
+<summary>MarianMT, Gemini and Ollama setup and usage</summary>
 
 🎬 **AI-powered subtitle translation tool** primarily designed for **hearing-impaired users** and others who **need** subtitles to access multimedia content.
 
@@ -84,7 +142,7 @@ python main.py "movie.srt" --backend ollama --source zh --target hu
 ## 🛠️ Installation & Setup
 
 ### Prerequisites
-- Python 3.8+
+- Python 3.10+
 - For MarianMT: PyTorch and Transformers
 
 ### Setup
@@ -210,10 +268,10 @@ Result: Translates as unified sentence while preserving original timing
 ## 🧪 Testing
 ```bash
 # Run cross-entry detection tests
-python tests/test_cross_entry_detection.py
+python -m pytest tests/unit/test_cross_entry_detection.py
 
 # Test translation with sample file
-python main.py "test_sample.srt" --backend marian --verbose
+python main.py "examples/cloud-mail/cloud-mail.en.srt" --backend marian --verbose
 ```
 
 ## ⚠️ Important Notes
@@ -221,7 +279,7 @@ python main.py "test_sample.srt" --backend marian --verbose
 - **MarianMT provides the best local/offline translation quality** and typically achieves 80-90% satisfactory results for subtitle needs, though it may occasionally struggle with specialized argot, formal/informal consistency, and rare unclear outputs.
 - If you have internet access and want the strongest overall translation quality, Gemini is the better choice.
 - Cross-entry sentence detection is a unique MarianMT feature providing superior translation quality.
-- All processing is done locally - no data sent to external services.
+- MarianMT translation runs locally after the model download.
 - **This tool prioritizes accessibility for hearing-impaired users** who depend on subtitles, not convenience features for casual users.
 
 ## 📜 Model License & Attribution
@@ -245,3 +303,5 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ---
 
 **🎬 Enjoy your translated subtitles with MarianMT's lightning-fast processing and intelligent cross-entry detection!**
+
+</details>

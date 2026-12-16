@@ -1,8 +1,19 @@
-# Training Data Examples
+# Examples
 
-This directory contains example files for training custom MarianMT models.
+## Cloud Mail · Felhőposta
 
-## Files
+Follow the [Hungarian GUI tutorial](../docs/gui-tutorial.hu.md) with the
+[original English SRT](cloud-mail/cloud-mail.en.srt) and [local demo](cloud-mail/demo.py).
+From the repository root run `.\Start-SubtitleAssistant.cmd --demo` in Windows
+PowerShell or `python3 -S examples/cloud-mail/demo.py` on Linux and macOS.
+Keep the terminal open for the prompts. Every run creates a fresh workspace.
+The spelling error in cue 3 is intentional. Keep the file unchanged for the exercise.
+
+Maintainers can replay the steps and check both exports with
+`python -X utf8 tests/web/tutorial_smoke.py` from the repository root.
+Only the automated test requires Playwright and Chromium.
+
+## MarianMT training data
 
 ### training_data_example.json
 

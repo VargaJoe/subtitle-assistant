@@ -1,36 +1,76 @@
-# Subtitle Assistant
+# Subtitle Assistant · Feliratműhely
 
-## Agenttel használható felirateszköz (M2)
+[English](README.md) · [Kezelési útmutató](docs/gui-preview.md) · [Gyakorlás a Felhőpostával](docs/gui-tutorial.hu.md)
 
-Az új CLI és helyi HTTP API Python 3.10+ standard könyvtárával kezel tartós
-projekteket, csoportos agentes fordítást, védett kézi javítást és célnyelvi exportot.
-Az agent saját modelljével fordít; az alkalmazásban nem kell szolgáltatói belépés.
-Az eredeti byte-ok a helyi SQLite-munkatérben megmaradnak; a forrásexport megőrzi a
-szöveget, HTML-jelöléseket, sorszámokat és milliszekundumos időzítést.
+A Feliratműhelyben egyetlen SRT-t, teljes évadot vagy összetartozó filmeket is
+fordíthatsz. A böngészős szerkesztő, a parancssor és a külső agent ugyanazt
+a helyi munkateret látja. A felület magyar nyelvű.
+
+## Indítás
+
+1. Csomagold ki a projektet egy írható mappába. A szerkesztőhöz [Python 3.10 vagy újabb](https://www.python.org/downloads/) és egy böngésző kell. A Python telepítésekor engedélyezd a Windows-indítót vagy a PATH-ba helyezést.
+2. **Windows alatt kattints duplán a [Start-SubtitleAssistant.cmd](Start-SubtitleAssistant.cmd) fájlra.** A konzolablak sikeres indítás után bezárulhat. Linuxon vagy macOS-en nyiss terminált a projekt mappájában, és futtasd a `python3 -S -m subtitle_translator.tool gui` parancsot.
+3. A megnyílt böngészőben kattints a **Felirat megnyitása** gombra. Válassz SRT-t, ellenőrizd a nyelvpárt és a kódolást, majd kattints a **Projekt létrehozása** gombra. A célszöveget kézzel is beírhatod.
+
+**Automatikus fordításhoz külső agent kell.** A szerkesztő indítása és a sorba
+állítás önmagában nem indít modellt. Az [agentnek szóló mintakérés](docs/gui-preview.md#hogyan-adjam-át-a-munkát-az-agentnek)
+segít átadni a feladatot. A helyi szerkesztőhöz és a demóhoz nincs szükség
+Dockerre, API-kulcsra vagy a `requirements.txt` telepítésére.
+
+A mentett projektek a `.local/subtitle-assistant` mappában maradnak. Újranyitáshoz
+indítsd el ugyanazt a fájlt. A **Bezárás** leállítja a helyi kiszolgálót.
+[Másik munkatér, frissítés és indítási hibák](docs/gui-preview.md#megnyitás-és-munkatér)
+
+## Gyakorolj saját felirat nélkül
+
+A [Felhőposta útmutató](docs/gui-tutorial.hu.md) nyolc bejegyzésen vezet végig a kézi
+javítástól egy becenév következetes fordításáig. A demó minden alkalommal külön
+munkateret nyit, és előre megírt fordításokat küld. Windows alatt a projekt
+mappájában nyiss PowerShellt, és futtasd ezt a parancsot.
 
 ```powershell
-python -S -m subtitle_translator.tool capabilities --json
-python -S -m subtitle_translator.tool project import --input "episode.eng.srt" --source en --target hu --json
-python -S -m subtitle_translator.tool project status --project "<visszakapott-projektazonosító>" --json
-python -S -m subtitle_translator.tool project export --project "<visszakapott-projektazonosító>" --output "episode.source.srt" --json
+.\Start-SubtitleAssistant.cmd --demo
 ```
 
-A [projektkönyvtárban](docs/project-library.hu.md) filmgyűjteményt és évadot is
-létrehozhatsz. A feliratokhoz közös fordítási szabályokat adhatsz, és kijelölheted
-a részek feldolgozási sorrendjét.
+Linuxon és macOS-en a `python3 -S examples/cloud-mail/demo.py` indítja a demót.
+Hagyd nyitva a terminált, a demó ott várja a visszajelzéseidet.
 
-Használat: [repo-skill](skills/subtitle-assistant/SKILL.md),
-[CLI/HTTP munkafolyamat](docs/agent-tool-workflow.md),
-[v1 szerződés](docs/tool-v1-contract.md), [M2 FBI-pilot](docs/m2-agent-pilot.md).
-Korai felület: [GUI-indítás, állapotok és megőrzés](docs/gui-preview.md).
-A félkész fordítás is menthető; videós próbához megerősített, jelölt munkaváltozat
-és külön ellenőrzési lista tölthető le. A CLI-ben ennek variánsa `draft`.
-Nincs külön fiók vagy MCP-regisztráció. A fordítás egysége több időzített
-bejegyzést is összefoghat; a célszöveg azonosítókhoz visszaillesztve készül, a
-tördelés nem módosíthatja az időhorgonyokat. A GUI M7a előzetes változata működik;
-a tartós történetkontextus és
-előfizetéses OAuth a [fejlesztési terv](docs/tool-first-development-plan.md)
-következő lépései. Az alábbi legacy provideres használat külön megmarad.
+## Mit tud a jelenlegi verzió?
+
+| Feladat | Hol találod? |
+| --- | --- |
+| Átnevezés, beállítások, áthelyezés, törlés és visszaállítás | [Projektkönyvtár](docs/project-library.hu.md) · a projekt melletti **…** menü |
+| Évadok, filmgyűjtemények, több vágat és közös fordítási szabályok | [Több felirat felvétele és sorrendje](docs/project-library.hu.md) |
+| Kézi javítás, időzítés, védelem, előzmények, szünet és folytatás | [Szerkesztő](docs/gui-preview.md) |
+| Jelenetek, névhasználat, szótár, célzott újrafordítás és javaslatok | [Kontextus és ellenőrzés](docs/gui-preview.md#egy-megszólítás-javítása) |
+| Keresés, hatásvizsgálat, külön lektor, javítások és aktuális ZIP | [Futás és letöltések](docs/gui-preview.md#független-lektorálás-és-letöltés) |
+
+Az eredeti fájl megmarad. A javított forrás, a jelölt munkaváltozat az
+ellenőrzési listával és a kész célnyelvi SRT külön tölthető le. A
+[20 részes évad próbája](docs/m41-acceptance.hu.md) bemutatja, hogyan változott
+az olvashatóság a lektorálással. A videós ellenőrzés külön feladat.
+
+## Agenteknek és fejlesztőknek
+
+M4.1 · API 1.5 · munkatérséma 5. A korábbi munkatereket a felület külön
+jóváhagyással, ellenőrzött mentés után frissíti.
+
+```powershell
+python -S -m subtitle_translator.tool doctor --json
+python -S -m subtitle_translator.tool capabilities --json
+python -S -m unittest discover -s tests/tool -q
+```
+
+[Agent skill](skills/subtitle-assistant/SKILL.md) · [CLI és HTTP](docs/agent-tool-workflow.md) · [Teljes évad és lektorálás](docs/workflow-m4.md) · [API-szerződés](docs/tool-v1-contract.md) · [Fejlesztési terv](docs/tool-first-development-plan.md)
+
+## Külön használható fordítóprogramok
+
+A következő leírás a korábbi `main.py` parancssori programhoz tartozik.
+A modellcsomagok és a szolgáltatói beállítások erre a programra vonatkoznak.
+A Gemini az elküldött tartalmat külső szolgáltatásban dolgozza fel.
+
+<details>
+<summary>MarianMT, Gemini és Ollama telepítése és használata</summary>
 
 🎬 **AI-alapú feliratfordító eszköz**, amely elsősorban azoknak készült, akiknek **szükségük van** feliratokra a multimédiás tartalmakhoz való hozzáféréshez (például a hallássérültek).
 
@@ -76,7 +116,7 @@ python main.py "movie.srt" --backend marian --source ja --target hu
 ## 🛠️ Telepítés és beállítás
 
 ### Előfeltételek
-- Python 3.8+
+- Python 3.10+
 - MarianMT használatához: PyTorch és Transformers
 
 ### Beállítás
@@ -152,10 +192,10 @@ Result: Translates as unified sentence while preserving original timing
 ## 🧪 Tesztelés
 ```bash
 # Run cross-entry detection tests
-python tests/test_cross_entry_detection.py
+python -m pytest tests/unit/test_cross_entry_detection.py
 
 # Test translation with sample file
-python main.py "test_sample.srt" --backend marian --verbose
+python main.py "examples/cloud-mail/cloud-mail.en.srt" --backend marian --verbose
 ```
 
 ## ⚠️ Fontos megjegyzések
@@ -163,7 +203,7 @@ python main.py "test_sample.srt" --backend marian --verbose
 - **A MarianMT a jelenleg elérhető legjobb helyi/offline fordítási megoldás**, körülbelül 80–90% kielégítő eredménnyel a feliratokra; időnként előfordulhat nehezebb szleng, formális/informális beszédváltás, vagy ritka, nehezen értelmezhető kimenet.
 - Ha van internetkapcsolatod, és a lehető legerősebb fordítási minőséget szeretnéd, a Gemini a jobb választás.
 - A cross-entry mondatfelismerés egyedi MarianMT funkció, amely jobb fordítási minőséget biztosít összetett feliratoknál.
-- Az összes feldolgozás helyben történik — nincs adatküldés külső szolgáltatásoknak.
+- A MarianMT a modell letöltése után helyben fordít.
 - **Ez az eszköz elsődlegesen a hallássérült felhasználók hozzáférését prioritizálja**, nem a kényelmi funkciókat a felhasználók számára.
 
 ## 📜 Modell licenc & attribúció
@@ -187,3 +227,5 @@ A projekt MIT licenc alatt áll — lásd a LICENSE fájlt a részletekért.
 ---
 
 **🎬 Élvezze a lefordított feliratokat MarianMT villámgyors feldolgozásával és intelligens cross-entry felismerésével!**
+
+</details>
