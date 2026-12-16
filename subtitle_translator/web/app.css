@@ -221,3 +221,37 @@
   .library-dialog .review-compare{gap:6px}
   .library-dialog .form-columns.episode-fields{grid-template-columns:1fr}
 }
+
+#video-panel{scroll-margin-block:14px}
+#video-panel h2{flex:1}
+#video-panel p{margin:8px 0}
+#video-panel details{border-top:1px solid var(--line);margin-top:12px}
+#video-panel summary{cursor:pointer;padding:9px 0;color:var(--teal-dark);font-weight:550}
+#video-panel code{display:block;color:#465f54;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font:11px/1.6 Consolas,monospace}
+#video-panel fieldset{margin:0;border:0;padding:0;min-width:0}
+#video-panel label{display:flex;flex-direction:column;gap:4px;font-size:11px;color:#526960;min-width:0}
+#video-panel input,#video-panel textarea{min-width:0;border:1px solid #cfddd1;border-radius:5px;color:var(--ink);font-size:12px;background:#fcfdf9;padding:7px 9px;resize:vertical;min-height:34px}
+#video-panel :disabled:not(fieldset){background:#f4f6f1;color:#778179}
+#video-compare label{margin:6px 0}
+#video-link .context-tools{align-items:flex-end;margin:10px 0 5px}
+#video-link label:first-child{flex:1 1 260px}
+#video-offset{width:125px}
+#video-status,#video-hint{font-weight:550;color:var(--teal-dark)}
+#video-panel #video-hint{color:#855714}
+.video-toolbar{padding-top:10px}
+#video-seek{margin-left:auto}
+#video-seek label{flex-direction:row;align-items:center;gap:8px;flex-wrap:wrap}
+#video-time{width:124px;font-family:Consolas,monospace}
+#video-source{border-left:3px solid #78a598;padding:7px 10px;background:#f4f7f2;white-space:pre-wrap}
+.video-columns{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;padding-top:8px}
+#video-preview{background:#172c2c;color:#c0d8ce;border-radius:7px;display:grid;place-items:center;min-height:165px;overflow:hidden;scroll-margin-block:12px}
+#video-prompt{padding:18px;text-align:center}
+#video-preview :is(video,img){display:block;width:100%;max-height:52vh;object-fit:contain}
+#video-caption{font-variant-numeric:tabular-nums}
+#video-list{max-height:350px;overflow:auto;overscroll-behavior:contain}
+@media(max-width:1050px){
+  #video-seek{margin-left:0}
+}
+@media(max-width:760px){
+  .video-columns{grid-template-columns:minmax(0,1fr);gap:8px}
+}

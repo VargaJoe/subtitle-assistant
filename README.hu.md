@@ -35,6 +35,15 @@ mappájában nyiss PowerShellt, és futtasd ezt a parancsot.
 Linuxon és macOS-en a `python3 -S examples/cloud-mail/demo.py` indítja a demót.
 Hagyd nyitva a terminált, a demó ott várja a visszajelzéseidet.
 
+## Videó kipróbálása
+
+Az FFmpeg és FFprobe telepítése után a `.\Start-SubtitleAssistant.cmd --video-demo`
+külön munkatérben nyitja meg a háromsoros szintetikus videódemót. Saját filmhez
+indítsd a szerkesztőt a `--allowed-root "D:\Media\Aktuális rész"` kapcsolóval.
+A **Videó** panelen rendelheted hozzá a fájlt a felirathoz. A **Videó a sornál**
+az adott bejegyzés közepét mutatja. [Útmutató és mérés](docs/video-context.hu.md).
+A szöveges munka videó és képes modell nélkül is működik.
+
 ## Mit tud a jelenlegi verzió?
 
 | Feladat | Hol találod? |
@@ -52,7 +61,7 @@ az olvashatóság a lektorálással. A videós ellenőrzés külön feladat.
 
 ## Agenteknek és fejlesztőknek
 
-M4.1 · API 1.5 · munkatérséma 5. A korábbi munkatereket a felület külön
+M8 · API 1.6 · munkatérséma 5. A korábbi munkatereket a felület külön
 jóváhagyással, ellenőrzött mentés után frissíti.
 
 ```powershell

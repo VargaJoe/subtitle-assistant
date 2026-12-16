@@ -3,9 +3,13 @@
 Első alkalommal kövesd a [Felhőposta gyakorlati útmutatót](gui-tutorial.hu.md).
 A mellékelt SRT-vel és a helyi demóval a teljes folyamatot kipróbálhatod.
 
-Az M4.1 szerkesztője és a külső agent ugyanazokat a mentett adatokat látja
-az 1.5-ös helyi API-n keresztül. Kézzel azonnal szerkeszthetsz. Automatikus
+Az M8 szerkesztője és a külső agent ugyanazokat a mentett adatokat látja
+az 1.6-os helyi API-n keresztül. Kézzel azonnal szerkeszthetsz. Automatikus
 fordításhoz a munkatérhez hozzáférő agentet külön kell felkérned.
+
+A [helyi videó útmutatója](video-context.hu.md) bemutatja az eltolás beállítását,
+a sor vagy jelenet szerinti képkérést, a rövid visszajátszást és a bizonyíték
+mentését. Próbáld ki a `.\Start-SubtitleAssistant.cmd --video-demo` paranccsal.
 
 ## Megnyitás és munkatér
 

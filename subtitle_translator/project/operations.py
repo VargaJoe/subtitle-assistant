@@ -1,6 +1,9 @@
 """Shared fixed dispatch table for the season workflow."""
 
 READS = {
+    "video.status": "video_status",
+    "video.frame": "video_frame",
+    "video.clip": "video_clip",
     "proofread.status": "proofread_status",
     "proofread.changes": "proofread_changes",
     "proofread.packet": "proofread_packet",
@@ -16,6 +19,8 @@ READS = {
     "workflow.check": "check_work",
 }
 WRITES = {
+    "video.link": "video_link",
+    "video.observe": "video_observe",
     "proofread.start": "start_proofread",
     "proofread.submit": "proofread_submit",
     "collection.apply": "apply_import",

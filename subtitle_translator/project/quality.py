@@ -319,7 +319,7 @@ def _findings(db, project, limits, references):
             for rule in records:
                 if rule.get("start", 1) != index + 1 and eid not in rule.get("evidence_ids", []):
                     continue
-                if rule["kind"] in ("scene", "relationship", "question") or rule.get("needs_review"):
+                if rule["kind"] in ("scene", "relationship", "question") or "frame" in rule or rule.get("needs_review"):
                     evidence = [cite(entries[index])] + [cite(e) for e in entries
                                 if e["entry_id"] in rule.get("evidence_ids", []) and e["entry_id"] != eid]
                     checks.append(("context_evidence", "advisory" if rule.get("needs_review") else "video",

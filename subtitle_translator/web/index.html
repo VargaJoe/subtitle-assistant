@@ -45,7 +45,84 @@
               <button data-panel="questions">Kérdések <span id="question-count"></span></button>
               <button data-panel="issues">Problémák <span id="issue-count"></span></button>
               <button data-panel="proposals">Javaslatok <span id="proposal-count"></span></button>
+              <button id="video-open" aria-expanded="false" aria-controls="video-panel">Videó <span id="video-draft" hidden>Mentetlen összevetés</span></button>
             </nav>
+            <section id="video-panel" class="context-panel" aria-labelledby="video-title" hidden>
+              <div class="context-tools">
+                <h2 id="video-title">Helyi videó</h2>
+                <button class="text-button" id="video-refresh">Frissítés</button>
+                <button class="icon-button" id="video-close" aria-label="Videópanel bezárása">×</button>
+              </div>
+              <p id="video-status" role="status"></p>
+              <p id="video-error" class="form-error" role="alert" hidden></p>
+              <details id="video-settings">
+                <summary>Videó és időeltolás</summary>
+                <form id="video-link" autocomplete="off">
+                  <fieldset id="video-link-fields">
+                    <p>A fájl a gépeden marad. Az útvonalat innen írd be, vagy add meg a teljes útvonalat ezen a mappán belül.</p>
+                    <code id="video-root"></code>
+                    <div class="context-tools">
+                      <label>Videófájl<input id="video-path" placeholder="pl. Videók/film.mp4" spellcheck="false"></label>
+                      <label>Eltolás (ms)<input id="video-offset" type="number" min="-86400000" max="86400000" step="1" value="0" required></label>
+                      <button class="button compact primary" id="video-save">Hozzárendelés</button>
+                      <button class="text-button danger" id="video-detach" type="button" hidden>Leválasztás</button>
+                    </div>
+                    <small>Videóidő = feliratidő + eltolás. Ha a jelenet fél másodperccel később látható, írj be 500-at. Az SRT időzítése megmarad.</small>
+                  </fieldset>
+                </form>
+              </details>
+              <div id="video-work" hidden>
+                <div class="context-tools video-toolbar">
+                  <button class="button compact primary" id="video-cue">Képkocka</button>
+                  <button class="button compact" id="video-clip">Rövid részlet</button>
+                  <button class="button compact" id="video-scene" hidden>Jelenet</button>
+                  <form id="video-seek" class="context-tools">
+                    <label>Feliratidő<input id="video-time" placeholder="00:00:00,000" spellcheck="false" required></label>
+                    <button class="button compact" id="video-at">Ugrás</button>
+                  </form>
+                </div>
+                <p id="video-source"></p>
+                <div class="video-columns">
+                  <div>
+                    <div id="video-preview">
+                      <span id="video-prompt" role="status"></span>
+                      <img id="video-image" alt="Képkocka a helyi videóból" hidden>
+                      <video id="video-player" aria-label="Részlet a kijelölt bejegyzésnél" playsinline controls hidden></video>
+                    </div>
+                    <p id="video-caption" aria-live="polite"></p>
+                    <details id="video-proof" hidden><summary>Eredet és azonosítók</summary><code id="video-ids"></code></details>
+                  </div>
+                  <form id="video-compare" autocomplete="off">
+                    <fieldset id="video-comparison-fields">
+                      <legend>Segített a kép?</legend>
+                      <label>Kérdés<input id="video-question" maxlength="2000" required placeholder="Mi nem egyértelmű a szövegből?"></label>
+                      <label>Válasz a kép megtekintése előtt<textarea id="video-baseline" rows="2" maxlength="2000" required></textarea></label>
+                      <label>Mi látható a képen?<textarea id="video-observation" rows="2" maxlength="2000" required></textarea></label>
+                      <label>Válasz a kép alapján<textarea id="video-answer" rows="2" maxlength="2000" required></textarea></label>
+                      <label>Eredmény<select id="video-outcome" required>
+                        <option value="">Válassz értékelést…</option>
+                        <option value="helpful">Segített</option>
+                        <option value="misleading">Félrevezetett</option>
+                        <option value="unnecessary">Felesleges volt</option>
+                        <option value="inconclusive">Nem dönthető el</option>
+                      </select></label>
+                      <p>Csak a „Segített” eredmény kerül a kontextusba. A beszélő és a címzett ismeretlen marad. A látható arc önmagában nem bizonyítja, ki beszél.</p>
+                      <p id="video-hint" role="status"></p>
+                      <div class="context-tools">
+                        <button class="button compact primary" id="video-observe">Összevetés mentése</button>
+                        <button class="button compact" type="button" id="video-restore" hidden>Korábbi kép</button>
+                        <button class="text-button" type="button" id="video-discard" hidden>Elvetés</button>
+                      </div>
+                    </fieldset>
+                  </form>
+                </div>
+              </div>
+              <details id="video-history" hidden>
+                <summary>Korábbi összevetések</summary>
+                <p id="video-counts"></p>
+                <div id="video-list"></div>
+              </details>
+            </section>
             <div class="context-panel" id="context-panel" hidden>
               <div class="context-tools">
                 <h2 id="context-title"></h2>
@@ -108,6 +185,7 @@
               <button class="text-button" id="edit-source">Forrás szerkesztése</button>
               <button class="text-button" id="edit-target">Fordítás szerkesztése</button>
               <button class="text-button" id="show-scene">Jelenet megnyitása</button>
+              <button class="text-button" id="video-selected" aria-controls="video-panel">Videó a sornál</button>
               <button class="text-button" id="target-one">Célzott újrafordítás</button>
             </div>
           </div>

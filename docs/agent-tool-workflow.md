@@ -1,4 +1,6 @@
-# Agent tool workflow — API 1.5, workspace schema 5
+# Agent tool workflow — API 1.6, workspace schema 5
+
+For optional cue and scene evidence see [local video context](video-context.md). Check a saved observation before preparing a new batch. Video sampling never confirms a delivery.
 
 For [independent proofreading](workflow-m4.md#independent-proofreading), use a separate
 reviewer for all bilingual packets. Check the [M4.1 trial](m41-acceptance.hu.md)

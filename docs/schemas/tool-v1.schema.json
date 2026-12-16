@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:subtitle-assistant:tool:v1",
-  "title": "Subtitle Assistant API 1.5 / storage schema 5 contracts",
+  "title": "Subtitle Assistant API 1.6 / storage schema 5 contracts",
   "description": "Model-free CLI and loopback HTTP contracts for projects, libraries, translation and context. The root validates response envelopes. Use $defs/OperationRequest for HTTP inputs and the named argument definitions for CLI JSON request files. Runtime checks revision/hash equality, exact unit membership, SRT structure, markup scope and semantic mapping beyond this structural schema.",
   "oneOf": [
     {
@@ -243,7 +243,7 @@
           "const": true
         },
         "api_version": {
-          "const": "1.5"
+          "const": "1.6"
         },
         "request_id": {
           "anyOf": [
@@ -282,7 +282,7 @@
           "const": false
         },
         "api_version": {
-          "const": "1.5"
+          "const": "1.6"
         },
         "request_id": {
           "anyOf": [
@@ -1576,7 +1576,12 @@
         "proofread.packet",
         "proofread.check",
         "proofread.submit",
-        "proofread.changes"
+        "proofread.changes",
+        "video.status",
+        "video.clip",
+        "video.frame",
+        "video.link",
+        "video.observe"
       ]
     },
     "OperationRequest": {
@@ -2381,6 +2386,86 @@
             }
           },
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "video.status"
+            },
+            "arguments": {
+              "$ref": "#/$defs/VideoStatusArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "video.clip"
+            },
+            "arguments": {
+              "$ref": "#/$defs/VideoClipArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "video.frame"
+            },
+            "arguments": {
+              "$ref": "#/$defs/VideoFrameArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "video.link"
+            },
+            "arguments": {
+              "$ref": "#/$defs/VideoLinkArguments"
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "operation",
+            "arguments"
+          ],
+          "properties": {
+            "operation": {
+              "const": "video.observe"
+            },
+            "arguments": {
+              "$ref": "#/$defs/VideoObserveArguments"
+            }
+          },
+          "additionalProperties": false
         }
       ]
     },
@@ -2397,7 +2482,7 @@
       ],
       "properties": {
         "api_version": {
-          "const": "1.5"
+          "const": "1.6"
         },
         "schema_version": {
           "const": 5
@@ -2478,6 +2563,9 @@
             },
             "independent_proofreading": {
               "const": true
+            },
+            "video_context": {
+              "const": true
             }
           },
           "additionalProperties": false
@@ -2497,7 +2585,7 @@
           "const": "subtitle-assistant"
         },
         "api_version": {
-          "const": "1.5"
+          "const": "1.6"
         },
         "instance_id": {
           "type": "string",
@@ -2606,6 +2694,9 @@
       "properties": {
         "shared_from": {
           "$ref": "#/$defs/SharedFrom"
+        },
+        "frame": {
+          "$ref": "#/$defs/VideoFrame"
         }
       },
       "unevaluatedProperties": false,
@@ -5113,6 +5204,276 @@
             "sdh",
             "typo"
           ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "VideoStatusArguments": {
+      "type": "object",
+      "required": [
+        "project_id"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "VideoClipArguments": {
+      "type": "object",
+      "required": [
+        "project_id",
+        "entry_id"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "entry_id": {
+          "$ref": "#/$defs/EntryId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "VideoFrameArguments": {
+      "type": "object",
+      "required": [
+        "project_id"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "entry_id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "time_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "frame_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "additionalProperties": false,
+      "oneOf": [
+        {
+          "required": [
+            "entry_id"
+          ]
+        },
+        {
+          "required": [
+            "time_ms"
+          ]
+        },
+        {
+          "required": [
+            "scene_id"
+          ]
+        },
+        {
+          "required": [
+            "frame_id"
+          ]
+        }
+      ]
+    },
+    "VideoLinkArguments": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "project_id",
+            "expected_project_revision",
+            "offset_ms"
+          ],
+          "properties": {
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "offset_ms": {
+              "type": "integer",
+              "minimum": -86400000,
+              "maximum": 86400000
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "project_id",
+            "expected_project_revision",
+            "detach"
+          ],
+          "properties": {
+            "project_id": {
+              "$ref": "#/$defs/ProjectId"
+            },
+            "request_id": {
+              "$ref": "#/$defs/MutationRequestId"
+            },
+            "actor": {
+              "$ref": "#/$defs/Actor"
+            },
+            "expected_project_revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "detach": {
+              "const": true
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "VideoObserveArguments": {
+      "type": "object",
+      "required": [
+        "project_id",
+        "expected_project_revision",
+        "frame_id",
+        "question",
+        "baseline",
+        "observation",
+        "answer",
+        "outcome"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "request_id": {
+          "$ref": "#/$defs/MutationRequestId"
+        },
+        "actor": {
+          "$ref": "#/$defs/Actor"
+        },
+        "expected_project_revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "frame_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "baseline": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "observation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "answer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "pattern": "\\S"
+        },
+        "outcome": {
+          "enum": [
+            "helpful",
+            "misleading",
+            "unnecessary",
+            "inconclusive"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "VideoFrame": {
+      "type": "object",
+      "required": [
+        "project_id",
+        "video_id",
+        "time_ms",
+        "video_ms",
+        "offset_ms",
+        "pts_ms",
+        "frame_id",
+        "sha256"
+      ],
+      "properties": {
+        "project_id": {
+          "$ref": "#/$defs/ProjectId"
+        },
+        "video_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "time_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "video_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "offset_ms": {
+          "type": "integer",
+          "minimum": -86400000,
+          "maximum": 86400000
+        },
+        "pts_ms": {
+          "type": "integer"
+        },
+        "frame_id": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "anchor": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "entry_id": {
+          "$ref": "#/$defs/EntryId"
+        },
+        "scene_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scene_version": {
+          "$ref": "#/$defs/Revision"
+        },
+        "start": {
+          "$ref": "#/$defs/Revision"
+        },
+        "end": {
+          "$ref": "#/$defs/Revision"
         }
       },
       "additionalProperties": false

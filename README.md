@@ -46,6 +46,16 @@ open and press Enter when prompted. On Windows run the following in PowerShell.
 
 On Linux and macOS run `python3 -S examples/cloud-mail/demo.py`.
 
+## Inspect a scene with local video
+
+With FFmpeg and FFprobe on PATH, run `.\Start-SubtitleAssistant.cmd --video-demo`
+to try the synthetic three-cue project. For your own film, launch with
+`--allowed-root "D:\Media\Current episode"` and use **Videó** to link a file in
+that folder. **Videó a sornál** jumps to a saved cue. Compare the text-only
+reading with a cited frame before adding an observation to context.
+[Video guide, privacy and optional image probes](docs/video-context.md).
+Text work remains available without media tools or a vision model.
+
 ## From import to delivery
 
 | Task | Where to start |
@@ -64,7 +74,7 @@ Video alignment still needs a separate check.
 
 ## Connect an agent or develop locally
 
-M4.1 · API 1.5 · workspace schema 5. Give the agent the **absolute workspace path**
+M8 · API 1.6 · workspace schema 5. Give the agent the **absolute workspace path**
 shown in the sidebar, the selected projects and the target language. Ask it to
 follow the [skill](skills/subtitle-assistant/SKILL.md) and [season workflow](docs/workflow-m4.md)
 through verification. If proofreading is enabled, assign a separate reviewer.

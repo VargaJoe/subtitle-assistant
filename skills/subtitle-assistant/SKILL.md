@@ -45,7 +45,7 @@ invent plot or character facts.
 
 ## Film collections, seasons and ordered work
 
-Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.5 and schema 5.
+Use the [end-to-end workflow](../../docs/workflow-m4.md) on API 1.6 and schema 5.
 For a full selection use collection plan, workflow start, workflow status and
 workflow packet. Analyze the source, save shared decisions once and record the
 story and cited scenes. Read each translation packet with its stored context.
@@ -75,6 +75,18 @@ Shared decisions are read-only in a subtitle. Resolve them via the unit's
 local. Promote only explicitly approved decisions to the correct library node
 and language pair, excluding local cue references. A series glossary copy is
 independent of this live inheritance.
+
+## Optional local video evidence
+
+Follow [the video workflow](../../docs/video-context.md). Check video status and
+record your text-only hypothesis before asking for a cue, scene or timestamp.
+Use a fresh JPEG and verify your image input with synthetic content first.
+Only use authorized local media. Never upload a film or send private stills
+without permission. CLI vision probes test a separate local provider.
+Cite the frame ID through video observe. Separate what is visible from the
+answer and leave uncertain participants unknown. Refresh after context edits.
+Continue with text if media is unavailable. Do not mark a whole delivery
+verified from a sample.
 
 ## Independent proofreading
 

@@ -262,6 +262,8 @@ def launch_gui(workspace, host="127.0.0.1", port=0, allowed_root=None, no_browse
                     or health["data"].get("application") != "subtitle-assistant"
                     or health["data"].get("instance_id") != registration["instance_id"]):
                 raise ProjectError("api_registration_unconfirmed", "Registered local API identity could not be confirmed")
+            if health["data"].get("api_version") != API_VERSION:
+                raise ProjectError("api_upgrade_required", "Stop the older workspace API and launch the editor again")
         except ProjectError as exc:
             if exc.code != "api_not_running":
                 raise

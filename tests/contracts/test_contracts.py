@@ -198,6 +198,25 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(reopened["target"]["state"], "draft")
             validator("Entry").validate(reopened)
 
+    def test_video_requests_and_frame_evidence(self):
+        pid = "prj_" + "1" * 32
+        frame_id = "a" * 64
+        request = validator("OperationRequest")
+        for action, args in [
+                ("status", {}), ("link", dict(path="demo.mkv", offset_ms=-100, expected_project_revision=1)),
+                ("link", dict(detach=True, expected_project_revision=2)),
+                ("frame", dict(time_ms=500)), ("frame", dict(scene_id="ctx_1")),
+                ("frame", dict(frame_id=frame_id)), ("clip", dict(entry_id=pid+":entry:000001")),
+                ("observe", dict(frame_id=frame_id, expected_project_revision=2, question="Shape?",
+                                 baseline="Unknown", observation="Square", answer="Square", outcome="helpful"))]:
+            request.validate(dict(operation="video."+action, arguments=dict(project_id=pid, **args)))
+        self.assertFalse(request.is_valid(dict(operation="video.frame",
+            arguments=dict(project_id=pid, time_ms=500, frame_id=frame_id))))
+        self.assertFalse(request.is_valid(dict(operation="video.link",
+            arguments=dict(project_id=pid, expected_project_revision=1, detach=True, path="demo.mkv"))))
+        validator("VideoFrame").validate(dict(project_id=pid, video_id="a"*64, frame_id=frame_id,
+            sha256="d"*64, pts_ms=480, time_ms=600, offset_ms=-100, video_ms=500))
+
     def test_context_operations_and_comparison_batch(self):
         location = ROOT / ".local" / "contract-tests"
         location.mkdir(parents=True, exist_ok=True)

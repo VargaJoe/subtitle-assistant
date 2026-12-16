@@ -3,6 +3,7 @@ import {formatTimestamp, parseTimestamp, reviewed, fingerprint, newDraft, isDirt
   pendingAfterError, restorePending, pendingWarningVisible, targetExportPlan, exportPlanCurrent,
   draftReviewDownloadUrl} from "./state.mjs";
 import {createLibrary} from "./library.mjs";
+import {createVideo} from "./video.mjs";
 
 const $ = id => document.getElementById(id);
 const app = {config:null, projectId:null, project:null, revision:null, entries:[], byId:new Map(),
@@ -16,6 +17,14 @@ const stateLabels = {pending:"Várakozik",running:"Dolgozik",pause_requested:"Sz
 const phaseLabels = {starting:"Előkészítés",analyzing:"Szöveg áttekintése",translating:"Fordítás",
   validating:"Ellenőrzés",waiting:"Várakozás",paused:"Szünet visszaigazolva",finished:"Az agent befejezte a munkafázist",failed:"Hibajelzés"};
 const errorMessages = {
+  video_unavailable:"A videó nem található vagy megváltozott. Ellenőrizd a fájlt és az útvonalat, majd rendeld hozzá újra.",
+  video_tools_missing:"A videóhoz FFmpeg és FFprobe szükséges. A feliratot ezek nélkül is szerkesztheted.",
+  invalid_video:"A videó nem olvasható. Ellenőrizd a fájlt és a formátumot.",
+  invalid_path:"Adj meg érvényes helyi fájlútvonalat az engedélyezett mappán belül.",
+  video_out_of_range:"Az időpont az eltolással együtt kívül esik a videón. Ellenőrizd az időpontot és az eltolást.",
+  frame_unavailable:"A képkocka nem érhető el. Ellenőrizd a videó hozzárendelését.",
+  frame_stale:"A képkocka már nem érvényes. Ellenőrizd az időzítést és kérj új képet.",
+  path_outside_allowed_root:"A fájlnak az engedélyezett helyi mappán belül kell lennie.",
   unauthorized:"A helyi kapcsolat lejárt. Indítsd el újra a Feliratműhelyt az indítóval.",
   revision_conflict:"Közben módosult a projekt. A javításod megmaradt; töltsd be és hasonlítsd össze a friss állapotot.",
   translation_incomplete:"Még van hiányzó vagy ellenőrizendő fordítás. Ellenőrizd a javításokat, vagy tölts le jelölt munkaváltozatot.",
@@ -89,7 +98,7 @@ function connection(online, label=null) {
 }
 
 async function request(path, body, method=body === undefined ? "GET" : "POST") {
-  const grouped=/^(collection|delivery|review|workflow)\./.test(body?.operation);
+  const grouped=/^(collection|delivery|review|workflow|video)\./.test(body?.operation);
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),grouped ? 120000 : 15000);
   try {
   let response;
@@ -279,6 +288,8 @@ async function applyMutation(pending, data) {
       app.drafts.delete(pending.meta.entry_id);
       if (pending.kind === "restore") $("history-dialog").close();
       notify(pending.kind === "save" ? "A javítás mentve. Az eredeti felirat változatlan." : "A korábbi változat visszaállítva, új előzményként mentve.");
+    } else if (pending.kind === "video") {
+      video.saved(pending);
     } else if (pending.kind === "context") {
       closeContextEdit();
       notify(`Kontextus mentve · ${data.affected.length} érintett bejegyzés.`);
@@ -300,7 +311,7 @@ async function loadProjects() {
     app.entries=[]; app.selectedId=null; app.byId.clear(); app.rows.clear(); app.job=null; app.batch=null;
     $("breadcrumb-project").textContent="Munkatér"; document.title="Feliratműhely · Subtitle Assistant";
   }
-  if (!app.projectId) { $("welcome").hidden=false; $("project-content").hidden=true; }
+  if (!app.projectId) { video.reset(); $("welcome").hidden=false; $("project-content").hidden=true; }
 }
 
 async function selectProject(projectId) {
@@ -312,6 +323,7 @@ async function selectProject(projectId) {
     notify("Projektváltás előtt fejezd be a kontextus szerkesztését vagy a folyamatban lévő mentést.","warning");
     return;
   }
+  video.reset();
   app.context=null; app.contextPanel=null; app.affected.clear(); app.impactLabel="";
   $("context").hidden=true; $("context-list").replaceChildren(); $("impact-bar").hidden=true;
   $("search").value=""; $("filter").value="all"; $("context-filter").value=""; $("selection-tools").hidden=true;
@@ -617,6 +629,7 @@ function moveEntry(direction, focus=false) {
 }
 
 function renderEditor() {
+  video.sync();
   const draft=selectedDraft(); if (!draft) return;
   const entry=app.byId.get(draft.entryId); if (!entry) return;
   $("editor-title").textContent=`Bejegyzés #${String(entry.ordinal).padStart(3,"0")}`;
@@ -742,6 +755,7 @@ const scopes={series:"Sorozat",film:"Film",episode:"Epizód",scene:"Jelenet"};
 const origins={human:"Emberi döntés",observation:"Megfigyelés",inference:"Következtetés",metadata:"Metaadat"};
 const library=createLibrary({app,operation,mutation,notify,showError,selectProject,refreshProject,
   loadProjects,action,node,kinds,origins,stateLabels,isDirty,inspectEntry,download,formatTimestamp});
+const video=createVideo({app,operation,mutation,notify,action,node,currentScene});
 const reasons={gap:"időrés",topic:"témaváltás",marker:"szöveges jel",start:"kezdés"};
 const panelNames={records:"Kontextus és glosszárium",questions:"Nyitott kérdések és bizonytalan adatok",
   scenes:"Jelenetek",issues:"Javítandó bejegyzések",proposals:"Fordítási javaslatok"};
@@ -790,8 +804,9 @@ function renderRecord(record) {
   const bounds=record.scope === "scene" ? ` · #${record.start}–${record.end}` : "";
   const source=record.shared_from;
   const scope=source ? `Közös · ${source.name} · csak olvasható` : scopes[record.scope];
+  const title=record.frame ? `Képi megfigyelés · ${formatTimestamp(record.frame.video_ms)}` : record.key;
   info.append(node("small",`${kinds[record.kind]} · ${scope}${bounds} · ${origins[record.origin]}`),
-    node("strong",record.key),node("p",record.value));
+    node("strong",title),node("p",record.value));
   const person=value=>value === "unknown" ? "ismeretlen" : value;
   const details=[record.speaker && `Beszélő · ${person(record.speaker)}`,record.addressee && `Címzett · ${person(record.addressee)}`,
     record.aliases?.length && `Más nevek · ${record.aliases.join(", ")}`,record.forms?.length && `Alakok · ${record.forms.join(", ")}`];
@@ -811,10 +826,19 @@ function renderRecord(record) {
   }
   if (record.affected?.length) tools.append(action(`Érintettek (${record.affected.length})`,()=>showImpact(record.affected,record.key)));
   if (record.scope === "scene") tools.append(action(`#${record.start}–${record.end} megnyitása`,()=>showImpact(rangeOf(record),record.key)));
-  if (source) {
+  if (record.frame) {
+    tools.append(action("Képkocka",()=>video.open({frame_id:record.frame.frame_id})));
+    if (!source) tools.append(action("Eltávolítás a kontextusból",()=>{
+      if (app.busy || app.pending || app.contextEdit) return;
+      if (confirm("Kiveszed ezt a megfigyelést a kontextusból? Az érintett fordításokat újra ellenőrizni kell.")) {
+        projectMutation("context","context.edit",{delete_id:record.id});
+      }
+    }));
+  } else if (source) {
     tools.append(action("Helyi kivétel",()=>editContext({...record,id:undefined,shared_from:undefined,
       origin:"human",scope:"scene",start:null,end:null,evidence_ids:[]})));
   } else {
+    if (record.kind === "scene" && !record.needs_review) tools.append(action("Képkocka",()=>video.open({scene_id:record.id})));
     tools.append(action("Szerkesztés",()=>editContext(record)));
     if (record.kind !== "scene" && library.canShare()) tools.append(action("Közössé tétel",()=>library.promote(record)));
   }
@@ -937,6 +961,7 @@ function renderContext() {
 
 function updateContextControls() {
   const c=app.context, edit=app.contextEdit, locked=app.busy || Boolean(app.pending);
+  video.sync();
   library.updateControls();
   if (!c) return;
   for (const button of document.querySelectorAll("[data-panel], #target-one, #show-scene, #context-new, #context-inherit")) {
@@ -1004,7 +1029,7 @@ function inheritanceSources() {
 }
 
 function editContext(record={},inherit=false) {
-  if (app.pending || app.busy || !app.context || record.shared_from) return;
+  if (app.pending || app.busy || !app.context || record.shared_from || record.frame) return;
   app.contextEdit={id:record.id,revision:app.context.context_revision,source:sourceVersion(),inherit,dirty:false};
   $("context-panel").hidden=true; $("context-form").hidden=false;
   $("context-heading").textContent=inherit ? "Sorozatszótár átvétele" : record.id ? "Kontextus szerkesztése" : "Új kontextusadat";
@@ -1217,7 +1242,7 @@ $("job-pause").addEventListener("click",()=>controlJob("pause")); $("job-resume"
 $("pending-receipt").addEventListener("click",()=>checkReceipt());
 $("pending-retry").addEventListener("click",()=>checkReceipt(true));
 $("stop-server").addEventListener("click",async()=>{
-  if (library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
+  if (video.dirty() || library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) { notify("Előbb mentsd vagy vesd el a mentetlen javításokat.","warning");return; }
   if (app.pending || app.busy) { notify("Előbb ellenőrizd a folyamatban lévő mentést.","warning");return; }
   try { const result=await request("/api/v1/shutdown",{}); if(!result.ok) throw new ToolError(result.error); app.stopped=true;connection(false,"Bezárva");notify("A helyi szolgáltatás leállt. A projekt megmaradt; az indítóval újra megnyitható."); }
   catch(error) {showError(error);}
@@ -1225,6 +1250,7 @@ $("stop-server").addEventListener("click",async()=>{
 $("cue-list").addEventListener("keydown",event=>{if(["ArrowDown","ArrowUp"].includes(event.key)) {event.preventDefault();moveEntry(event.key === "ArrowDown" ? 1 : -1,true);}});
 document.addEventListener("keydown",event=>{
   if (document.querySelector("dialog[open]")) return;
+  if ($("video-panel").contains(event.target)) return;
   if ($("context-form").contains(event.target)) {
     if (event.ctrlKey && event.key === "Enter") { event.preventDefault(); $("context-form").requestSubmit(); }
     return;
@@ -1233,6 +1259,6 @@ document.addEventListener("keydown",event=>{
   if (event.ctrlKey && event.key.toLowerCase() === "k") {event.preventDefault();$("search").focus();}
   if (event.altKey && ["ArrowUp","ArrowDown"].includes(event.key)) {event.preventDefault();moveEntry(event.key === "ArrowDown" ? 1 : -1,true);}
 });
-window.addEventListener("beforeunload",event=>{if(app.pending || library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
+window.addEventListener("beforeunload",event=>{if(app.pending || video.dirty() || library.hasCorrections() || app.contextEdit?.dirty || [...app.drafts.values()].some(isDirty)) {event.preventDefault();event.returnValue="";}});
 setInterval(()=>{if(app.projectId && !app.stopped) refreshProject().catch(error=>{if(error.code !== "transport_unknown") showError(error);});},1500);
 await start();

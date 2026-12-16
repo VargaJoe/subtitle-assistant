@@ -141,6 +141,10 @@ def compact(packet):
         if r["id"] not in used and r["kind"] not in ("story", "scene") and "shared_from" not in r:
             continue
         scope = f" {r['start']}-{r.get('end', '')}" if "start" in r else ""
+        if "frame" in r:
+            if r["id"] in used:
+                lines.append(packets.frame_line(r, scope))
+            continue
         who = " ".join(r[k] for k in ("speaker", "addressee") if r.get(k) and r[k] != "unknown")
         lines.append(f"# {r['kind']}{scope} {who} {r['key']} = {packets._encode(r['value'])}")
     for label in ("before", "units", "after"):
